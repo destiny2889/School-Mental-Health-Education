@@ -1734,7 +1734,7 @@ function maybeAutoCheckUpdate() {
 }
 function safeExeName(name, version) {
   var b = String(name || '').split(/[\\/]/).pop().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
-  if (!/\.exe$/i.test(b)) b = '心理辅导预约便签_Setup_' + (version || 'new') + '.exe';
+  if (!/\.exe$/i.test(b)) b = 'PsychConsultNote-Setup-' + (version || 'new') + '.exe';
   return b;
 }
 function downloadUpdateFile(url, dest, onProgress, depth) {
