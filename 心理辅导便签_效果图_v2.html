@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>心理辅导预约便签 · 界面效果图 v2</title>
+<style>
+/* 圆体：猫啃网糖圆体（SIL OFL 1.1，可免费商用）为主；阿里妈妈方圆体 VF（官方免费商用，可变字重）兜底生僻字 */
+@font-face{font-family:"TangYuan";src:url("assets/fonts/MaoKenTangYuan.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"FangYuan";src:url("assets/fonts/AlimamaFangYuanTiVF.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{
+  --sans:"TangYuan","FangYuan","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --serif:"TangYuan","FangYuan","PingFang SC",sans-serif;
+  --p-ink:#2B2622; --p-ink2:#6E6256; --p-ink3:#9B8E7F;
+  --page:#F5F0E7;
+  --accent:#C97A4B;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;font-family:var(--sans);color:var(--p-ink);font-size:14px;line-height:1.6;
+  background:radial-gradient(1100px 520px at 88% -6%, #FCF7EF 0%, rgba(252,247,239,0) 62%), var(--page);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+button{font-family:inherit;cursor:default}
+.ic{display:block;flex:none}
+.wrap{max-width:1424px;margin:0 auto;padding:0 40px}
+
+/* ---------- page header ---------- */
+.pagehd{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;padding:58px 0 10px}
+.kicker{font-size:11.5px;letter-spacing:.22em;color:#B0653A;font-weight:700}
+.pagehd h1{font-family:var(--sans);font-weight:700;font-size:44px;line-height:1.2;letter-spacing:2px;margin:12px 0 12px;color:#2B2118}
+.lede{font-size:14.5px;color:#75675A;margin:0;max-width:640px;line-height:1.7}
+.hdmeta{display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding-bottom:8px}
+.pill{font-size:12px;font-weight:600;color:#5C4C3D;background:rgba(255,252,246,.7);border:1px solid rgba(120,95,70,.16);border-radius:999px;padding:5px 13px;white-space:nowrap}
+
+/* ---------- section header ---------- */
+.sec{margin-top:74px}
+.sech{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.sech .no{font-family:var(--sans);font-style:normal;font-size:36px;line-height:1;color:#D8C6B0;font-weight:700;letter-spacing:1px}
+.sech h2{font-size:26px;font-weight:700;margin:0;letter-spacing:.5px;color:#2B2118}
+.sech .en{font-size:11px;letter-spacing:.2em;color:#B3A38F;font-weight:600;text-transform:uppercase}
+.secp{font-size:13.5px;color:#7C6D5E;margin:8px 0 22px;max-width:780px;line-height:1.7}
+
+/* ---------- generic plates ---------- */
+.plate{background:#FDFAF5;border:1px solid rgba(90,70,50,.08);border-radius:26px;padding:22px;box-shadow:0 16px 36px rgba(90,65,40,.055)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.capnote{font-size:12px;color:#8A7B69;line-height:1.6;text-align:center;margin:2px auto 0;max-width:310px}
+.tint{background:linear-gradient(160deg,#F5EDE1,#FDF9F3 55%,#F3EBE0)}
+
+/* =====================================================
+   THE NOTE  (main widget)
+   ===================================================== */
+.note{
+  --ink:#2A2119; --ink2:#6B5D50; --ink3:#9C8D7D;
+  --line:rgba(90,70,50,.14);
+  --glass:rgba(254,251,246,.84);
+  --card:rgba(255,255,255,.62);
+  position:relative;width:360px;padding:14px 14px 12px;border-radius:26px;
+  background:var(--glass);
+  -webkit-backdrop-filter:blur(28px) saturate(1.25);backdrop-filter:blur(28px) saturate(1.25);
+  border:1px solid rgba(255,255,255,.62);
+  box-shadow:0 34px 70px rgba(50,35,20,.28),0 6px 18px rgba(50,35,20,.14),inset 0 1px 0 rgba(255,255,255,.65);
+  color:var(--ink);font-size:13px;line-height:1.45;text-align:left;
+}
+.note.dark{
+  --ink:#F3EDE2; --ink2:#BCB6A8; --ink3:#8E948D;
+  --line:rgba(255,255,255,.13);
+  --glass:rgba(20,28,26,.66);
+  --card:rgba(255,255,255,.07);
+  border-color:rgba(255,255,255,.15);
+  box-shadow:0 34px 70px rgba(0,0,0,.45),0 6px 18px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.14);
+}
+.note.mini{width:296px;padding:12px 12px 10px;border-radius:22px}
+
+.nhd{display:flex;justify-content:space-between;align-items:flex-start;padding:2px 4px 10px}
+.ntitle{font-size:16px;font-weight:700;letter-spacing:.4px}
+.nsub{font-size:11.5px;color:var(--ink3);margin-top:2px;font-variant-numeric:tabular-nums}
+.nicons{display:flex;gap:2px;margin-top:-2px}
+.ib{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;color:var(--ink2);padding:0}
+.ib.on{background:rgba(201,122,75,.17);color:#B0653A}
+.note.dark .ib.on{background:rgba(236,150,80,.2);color:#F0B37E}
+.mini .ntitle{font-size:14.5px}
+.mini .nhd{padding-bottom:8px}
+
+/* flash bar */
+.flash{display:flex;align-items:center;gap:9px;border-radius:14px;padding:8px 10px 8px 11px;margin:0 0 6px;
+  background:rgba(214,74,60,.13);border:1px solid rgba(214,74,60,.34);color:#8E2A1F;
+  animation:flashbg 2.4s ease-in-out infinite}
+.flash .pulse{width:9px;height:9px;border-radius:50%;background:#D64A3C;flex:none;animation:pulse 1.6s ease-out infinite}
+.flash .ftxt{flex:1;min-width:0}
+.flash .f1{font-size:12.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flash .f2{font-size:10.5px;opacity:.78;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flash .fb{margin-left:auto;border:0;background:#C8443A;color:#fff;font-size:11px;padding:4.5px 9px;border-radius:999px;font-weight:650;white-space:nowrap;flex:none}
+.mini .flash .f2{display:none}
+.mini .flash{padding:8px 9px 8px 10px}
+@keyframes flashbg{0%,100%{background:rgba(214,74,60,.11);border-color:rgba(214,74,60,.26)}50%{background:rgba(214,74,60,.25);border-color:rgba(214,74,60,.6)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(214,74,60,.55)}70%{box-shadow:0 0 0 8px rgba(214,74,60,0)}100%{box-shadow:0 0 0 0 rgba(214,74,60,0)}}
+.flash.ok{background:rgba(91,154,121,.14);border-color:rgba(91,154,121,.34);color:#2F6A4E;animation:none}
+.flash.ok .pulse{background:#5B9A79;animation:none;box-shadow:none}
+.flash.quiet{background:transparent;border:1px dashed var(--line);color:var(--ink3);animation:none;justify-content:center;font-size:12px;font-weight:600}
+.flash.quiet .pulse{display:none}
+.note.dark .flash{background:rgba(226,92,76,.22);border-color:rgba(226,92,76,.45);color:#FFC9C0}
+.note.dark .flash .fb{background:#E2655A}
+.note.dark .flash.ok{background:rgba(110,190,150,.16);border-color:rgba(110,190,150,.36);color:#A9E0C2}
+
+/* week strip */
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:2px 0 0;text-align:center}
+.wd{position:relative;padding:6px 0 9px;border-radius:13px;color:var(--ink)}
+.wd .dw{display:block;font-size:10.5px;color:var(--ink3);letter-spacing:1px}
+.wd .dn{display:block;font-size:15px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}
+.wd.duty{background:rgba(201,122,75,.11)}
+.wd.duty .dw{color:#B0653A}
+.wd .dm{position:absolute;left:50%;bottom:3.5px;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:#D6804A}
+.wd.today{background:#C97A4B;box-shadow:0 6px 14px rgba(170,85,35,.35)}
+.wd.today .dw{color:rgba(255,255,255,.88)}
+.wd.today .dm{background:#fff}
+.note.dark .wd.duty{background:rgba(236,150,80,.14)}
+.note.dark .wd.today{background:#E8934A;color:#261405;box-shadow:none}
+.note.dark .wd.today .dw{color:rgba(38,20,5,.72)}
+.note.dark .wd.today .dm{background:#261405}
+
+.pastrow{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink3);margin:8px 4px 0}
+.pastrow .pline{flex:1;border-top:1px dashed var(--line);margin:0 4px}
+
+/* day header */
+.dayh{display:flex;align-items:center;gap:7px;margin:13px 3px 7px;font-size:11.5px;color:var(--ink2)}
+.dayh b{font-size:13px;color:var(--ink);font-weight:700}
+.dayh .dsub{color:var(--ink3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.dayh .hline{flex:1;height:1px;background:var(--line)}
+.dayh .cnt{font-size:11px;color:var(--ink3)}
+.tg{font-size:10.5px;padding:1.5px 7px;border-radius:999px;font-weight:650;line-height:1.45;white-space:nowrap}
+.tg.duty{background:rgba(201,122,75,.15);color:#A85D31}
+.tg.off{color:var(--ink3);border:1px dashed rgba(130,110,90,.4);background:transparent;font-weight:500}
+.tg.hol{background:rgba(210,72,60,.13);color:#B23A2E}
+.tg.today{background:#C97A4B;color:#fff}
+.note.dark .tg.duty{background:rgba(236,150,80,.18);color:#F3BE92}
+.note.dark .tg.off{color:var(--ink3);border-color:rgba(255,255,255,.22)}
+
+/* appointment cards */
+.applist{display:flex;flex-direction:column;gap:7px}
+.appt{display:flex;align-items:flex-start;gap:10px;border-radius:16px;padding:9px 11px 9px 10px;border:1px solid transparent}
+.appt.d2{background:#FDF1E4;border-color:rgba(205,140,75,.24);color:#3D2A18}
+.appt.d1{background:#FADFC5;border-color:rgba(190,115,45,.26);color:#33200F}
+.appt.d0{background:#F4C392;border-color:rgba(160,80,15,.28);color:#2E1705}
+.appt.dn{background:var(--card);border-color:var(--line);color:var(--ink)}
+.appt.done{opacity:.68}
+.tb{width:46px;flex:none;padding-top:1px}
+.jd{font-size:14px;font-weight:700;letter-spacing:.2px;display:block;white-space:nowrap}
+.tm{display:block;font-size:10.5px;opacity:.68;margin-top:2px;font-variant-numeric:tabular-nums;font-weight:600}
+.mid{flex:1;min-width:0}
+.l1{display:flex;align-items:center;gap:6px}
+.lvd{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.lvd.low{background:#E2AC33}.lvd.mid{background:#DF7735}.lvd.high{background:#D2463A}
+.nm{font-size:15px;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+.lvname{font-size:10.5px;font-weight:650;opacity:.74;white-space:nowrap}
+.meta{font-size:11.5px;opacity:.74;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.memo{font-size:11.5px;opacity:.8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nextchip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:650;margin-top:6px;padding:2.5px 8px;border-radius:999px;background:rgba(91,154,121,.18);color:#2C6649;white-space:nowrap}
+.nextchip.rep{background:rgba(201,122,75,.16);color:#9C552B}
+.chk{width:24px;height:24px;border-radius:50%;border:1.8px solid rgba(60,35,15,.32);margin-top:5px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+.appt.d0 .chk{border-color:rgba(46,23,5,.4)}
+.chk.on{background:#5B9A79;border-color:#5B9A79}
+.note.dark .appt.d2{background:rgba(238,162,98,.14);border-color:rgba(236,150,80,.24);color:#F3D2B0}
+.note.dark .appt.d1{background:rgba(236,150,80,.28);border-color:rgba(236,150,80,.38);color:#FFE6CC}
+.note.dark .appt.d0{background:#E59B60;border-color:rgba(255,215,170,.45);color:#241407}
+.note.dark .appt.dn{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12);color:var(--ink)}
+.note.dark .lvd{box-shadow:0 0 0 2px rgba(20,26,24,.75)}
+.note.dark .nextchip{background:rgba(110,190,150,.18);color:#A6DDBF}
+.note.dark .nextchip.rep{background:rgba(236,150,80,.2);color:#F2BE95}
+.note.dark .chk{border-color:rgba(255,255,255,.35)}
+.note.dark .appt.d0 .chk{border-color:rgba(38,20,5,.45)}
+.note.dark .chk.on{background:#6DB48F;border-color:#6DB48F}
+
+/* footer */
+.ft{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding:11px 2px 0;border-top:1px dashed var(--line)}
+.addbtn{display:inline-flex;align-items:center;gap:6px;background:#2E2722;color:#FBF3E7;border-radius:999px;padding:8px 14px 8px 11px;font-size:12.5px;font-weight:650;border:0;letter-spacing:.2px}
+.note.dark .addbtn{background:#EBC49C;color:#2A1809}
+.cd{text-align:right;line-height:1.2}
+.cd .cl{font-size:10px;color:var(--ink3);letter-spacing:.5px}
+.cd .cv{font-size:15px;font-weight:700;color:#B0653A;margin-top:1px;font-variant-numeric:tabular-nums}
+.cd .cv small{font-size:10.5px;font-weight:650;opacity:.85;margin-left:1px}
+.note.dark .cd .cv{color:#F0B37E}
+.mini .ft{margin-top:9px;padding-top:9px}
+.mini .addbtn{padding:6px 11px 6px 9px;font-size:11.5px}
+.mini .cd .cv{font-size:13.5px}
+.mini .appt{padding:8px 10px 8px 9px}
+.mini .nm{font-size:14px}
+.mini .jd{font-size:13px}
+.mini .memo,.mini .meta{font-size:11px}
+
+/* annotation markers */
+.mk.left{right:auto;left:-11px}
+.mk{position:absolute;right:-11px;width:22px;height:22px;border-radius:50%;background:#2B2622;color:#FBF5EA;font:700 11px/22px var(--sans);text-align:center;box-shadow:0 0 0 2px rgba(255,255,255,.92),0 6px 14px rgba(0,0,0,.28);z-index:6;transform:translateY(-50%);letter-spacing:0}
+
+/* =====================================================
+   01 hero desktop
+   ===================================================== */
+.desk{position:relative;height:884px;border-radius:30px;overflow:hidden;border:1px solid rgba(255,255,255,.4);
+  background:url("assets/暮色山景.png") center/cover no-repeat;
+  box-shadow:0 40px 80px rgba(70,50,30,.22),0 10px 24px rgba(70,50,30,.12)}
+.heroNote{position:absolute;right:26px;top:24px;width:360px;z-index:3}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;display:flex;align-items:center;justify-content:center;gap:9px;
+  background:rgba(247,242,234,.78);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-top:1px solid rgba(255,255,255,.5);z-index:4}
+.tbic{width:26px;height:26px;border-radius:8px;background:rgba(255,255,255,.62);border:1px solid rgba(120,95,70,.12);display:flex;align-items:center;justify-content:center;color:#7A6A58}
+.tbic.start{background:linear-gradient(135deg,#D9885A,#C97A4B);color:#fff;border:0}
+.tbic.search{width:88px;justify-content:flex-start;padding:0 10px;gap:6px;font-size:11px;color:#8A7B6B;border-radius:999px}
+.tbclock{position:absolute;right:16px;top:0;height:48px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;line-height:1.3;color:#3A2E22;font-variant-numeric:tabular-nums}
+.tbclock b{font-size:12.5px;font-weight:700}
+.tbclock span{font-size:10.5px;color:#6E6256}
+.tbbell{position:absolute;right:108px;top:15px;color:#5C4C3D}
+
+.glasscap{position:absolute;left:44px;top:112px;width:356px;padding:20px 20px 14px;border-radius:24px;
+  background:rgba(253,248,240,.78);-webkit-backdrop-filter:blur(26px) saturate(1.2);backdrop-filter:blur(26px) saturate(1.2);
+  border:1px solid rgba(255,255,255,.65);box-shadow:0 26px 54px rgba(50,30,15,.22);color:#2B2622;z-index:3}
+.glasscap .k{font-size:11px;letter-spacing:.2em;font-weight:700;color:#B0653A}
+.glasscap h3{font-size:19px;font-weight:700;margin:6px 0 12px;letter-spacing:.5px}
+.grow{display:flex;gap:11px;padding:7px 0;align-items:flex-start}
+.grow+.grow{border-top:1px dashed rgba(90,70,50,.14)}
+.gnum{width:22px;height:22px;border-radius:50%;background:#2B2622;color:#FBF5EA;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+.gtxt strong{display:block;font-size:13.5px;font-weight:700;letter-spacing:.2px}
+.gtxt span{display:block;font-size:12px;color:#7A6B5C;line-height:1.55;margin-top:1px}
+.scenetag{position:absolute;left:44px;bottom:64px;font-size:11px;letter-spacing:.14em;color:rgba(255,255,255,.85);font-weight:600;z-index:3;text-shadow:0 1px 6px rgba(0,0,0,.3)}
+
+/* =====================================================
+   02 reminders
+   ===================================================== */
+.darkstage{background:linear-gradient(150deg,#3E3A38 0%,#5B4E47 46%,#8A7161 100%);border:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:410px;padding:26px 20px 20px}
+.toastwrap{position:relative;width:372px;margin:0 auto}
+.toastghost{position:absolute;top:-14px;left:12px;right:12px;height:60px;border-radius:16px;background:rgba(52,48,45,.62);border:1px solid rgba(255,255,255,.1)}
+.toast{position:relative;background:rgba(38,36,34,.9);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);color:#F5F1EA;border-radius:16px;border:1px solid rgba(255,255,255,.13);padding:12px 14px 12px;box-shadow:0 26px 60px rgba(0,0,0,.4)}
+.tst{display:flex;align-items:center;gap:7px;font-size:11px;color:#BDB7AC;margin-bottom:7px}
+.tsicon{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#E39B5E,#C97A4B);display:inline-flex;align-items:center;justify-content:center;color:#fff}
+.tst .tsx{margin-left:auto;opacity:.7}
+.tst .tstime{margin-left:6px}
+.ttl{font-size:14.5px;font-weight:700;letter-spacing:.2px}
+.tsub{font-size:12px;color:#C6C0B5;margin-top:2px}
+.tbtns{display:flex;gap:8px;margin-top:11px}
+.tbtn{flex:1;height:32px;border-radius:10px;font-size:12.5px;font-weight:650;display:flex;align-items:center;justify-content:center;border:0}
+.tbtn.p{background:#D9824A;color:#fff}
+.tbtn.g{background:rgba(255,255,255,.1);color:#EDE8DF}
+.capdark{font-size:12px;color:rgba(250,244,234,.86);text-align:center;margin:18px 0 0;line-height:1.6;max-width:330px}
+
+.bars{display:flex;flex-direction:column;gap:6px}
+.barlab{font-size:11px;font-weight:700;color:#9C8D7C;letter-spacing:.06em;margin:12px 2px 0}
+.barlab:first-child{margin-top:0}
+.bars .flash{margin:0;pointer-events:none}
+.remindcol{min-height:410px;display:flex;flex-direction:column;justify-content:center}
+
+.tl{position:relative;padding-left:20px;margin:2px 0 4px}
+.tl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;border-left:1.5px dashed rgba(150,120,90,.38)}
+.tli{position:relative;display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:start;padding:7px 0}
+.tli::before{content:"";position:absolute;left:-19px;top:12px;width:9px;height:9px;border-radius:50%;background:#C97A4B;box-shadow:0 0 0 3px #F7F0E6}
+.tli.off::before{background:#CDBFAD}
+.tli .tt{font-size:12px;font-weight:700;color:#3D332A;font-variant-numeric:tabular-nums;padding-top:1px}
+.tli.off .tt{color:#A89A88}
+.tli .td{font-size:11.5px;color:#7C6E5E;line-height:1.5}
+.tli.off .td{color:#A89A88}
+.tli.rep::before{background:#D2463A}
+.tl-switch{margin-top:12px;padding-top:11px;border-top:1px dashed rgba(90,70,50,.16);display:flex;align-items:center;gap:12px}
+.sw{width:36px;height:21px;border-radius:999px;background:#D8CCBC;position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.sw.on{background:#C97A4B}
+.sw.on::after{left:17px}
+
+/* =====================================================
+   03 flow
+   ===================================================== */
+.plate.tint{min-height:520px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.step{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:#B0653A;background:rgba(201,122,75,.14);padding:4px 12px;border-radius:999px}
+.snap{width:336px}
+.snap .note{width:100%}
+.undo{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#3E8663;font-weight:650;margin:8px 4px 0}
+.undo u{color:#8A7B69;font-weight:500;text-decoration:underline;text-underline-offset:2px;margin-left:auto}
+
+.modal{width:326px;background:#FEFBF7;border-radius:24px;padding:22px 18px 16px;box-shadow:0 26px 50px rgba(80,50,25,.24);border:1px solid rgba(120,90,60,.10);text-align:center;color:#2E2722}
+.mic{width:46px;height:46px;border-radius:50%;background:rgba(91,154,121,.17);color:#3E8663;display:flex;align-items:center;justify-content:center;margin:0 auto 11px}
+.modal h4{margin:0;font-size:15.5px;font-weight:700}
+.msub{font-size:12px;color:#82735F;margin-top:4px}
+.mq{font-size:19px;font-weight:800;margin:15px 0 4px;letter-spacing:.4px}
+.mh{font-size:11.5px;color:#8B7C6B;margin-bottom:15px;line-height:1.5}
+.mbtns{display:flex;flex-direction:column;gap:8px}
+.btn{height:38px;border-radius:12px;font-size:13.5px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:6px;border:0}
+.btn.pri{background:#C97A4B;color:#fff;box-shadow:0 8px 18px rgba(190,105,55,.32)}
+.btn.gho{background:rgba(120,90,60,.09);color:#5A4C3E}
+.mfoot{font-size:11px;color:#9B8D7C;margin-top:12px;line-height:1.55}
+
+.formhd{display:flex;justify-content:space-between;align-items:center;padding:2px 4px 10px}
+.fh-t{font-size:15.5px;font-weight:700}
+.formbox{background:rgba(255,255,255,.55);border:1px solid var(--line);border-radius:16px;padding:9px 11px;display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.avatar{width:34px;height:34px;border-radius:50%;background:rgba(201,122,75,.18);color:#A85D31;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none}
+.fld{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-bottom:1px dashed var(--line);font-size:12.5px}
+.fld .fl{color:var(--ink2)}
+.fld .fv{font-weight:650;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.edit{font-size:11px;color:#B0653A;font-weight:650;background:rgba(201,122,75,.14);padding:2px 8px;border-radius:999px}
+.seg{display:flex;background:rgba(120,95,70,.09);border-radius:10px;padding:3px;gap:2px}
+.seg span{font-size:11.5px;padding:4px 10px;border-radius:8px;color:var(--ink2);font-weight:650}
+.seg span.on{background:#fff;color:#2E2722;box-shadow:0 2px 6px rgba(80,50,20,.14)}
+.formtip{font-size:11px;line-height:1.6;color:#7C6E5E;background:rgba(201,122,75,.10);border-radius:12px;padding:8px 10px;margin-top:10px}
+.formtip b{color:#A85D31;font-weight:700}
+.formbtns{display:flex;gap:8px;margin-top:12px}
+.formbtns .btn{flex:1;height:36px;font-size:13px}
+.resultstrip{display:flex;align-items:center;gap:28px;margin-top:24px;padding:20px 24px}
+.resultstrip .rtxt{flex:1;min-width:0}
+.rtxt h4{margin:0 0 6px;font-size:15.5px;font-weight:700}
+.rtxt p{margin:0;font-size:12.5px;color:#7C6E5E;line-height:1.65;max-width:520px}
+.resultcard{width:430px;flex:none}
+
+/* =====================================================
+   04 folded / lock
+   ===================================================== */
+.stage{min-height:238px;border-radius:20px;background:linear-gradient(150deg,#E7DBCB,#F5EFE5 58%,#EADFD1);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:24px}
+.foldbar{width:342px;background:rgba(253,249,243,.88);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.72);border-radius:22px;padding:11px 13px;display:flex;align-items:center;gap:10px;box-shadow:0 20px 42px rgba(70,45,20,.2);color:#2E2722}
+.foldbar .pulse{width:9px;height:9px;border-radius:50%;background:#D64A3C;flex:none;animation:pulse 1.6s ease-out infinite}
+.foldbar .fbm{flex:1;min-width:0}
+.foldbar .fb1{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foldbar .fb2{font-size:11px;color:#8A7B6A;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foldbar .fchev{width:28px;height:28px;border-radius:50%;background:rgba(201,122,75,.15);color:#B0653A;display:flex;align-items:center;justify-content:center;flex:none}
+
+
+.lockwrap{position:relative;width:322px;border-radius:22px;overflow:hidden;border:1px solid rgba(255,255,255,.65);background:rgba(253,249,243,.72);box-shadow:0 20px 44px rgba(70,45,20,.2)}
+.blurcase{padding:12px;filter:blur(6.5px) saturate(.8);display:flex;flex-direction:column;gap:7px}
+.lockov{position:absolute;inset:0;background:rgba(250,245,237,.46);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#2E2722;text-align:center;padding:0 16px}
+.lockc{width:46px;height:46px;border-radius:50%;background:#2E2722;color:#F7EFE2;display:flex;align-items:center;justify-content:center;margin-bottom:3px}
+.lockov b{font-size:15px;font-weight:700;letter-spacing:.5px}
+.lockov span{font-size:11.5px;color:#7A6B5A}
+.lockov em{font-style:normal;font-size:10.5px;color:#9B8D7C;margin-top:2px}
+
+/* =====================================================
+   05 settings
+   ===================================================== */
+.setplate{display:flex;justify-content:center;padding:26px 20px}
+.win{width:476px;background:#FEFBF7;border-radius:22px;border:1px solid rgba(120,95,70,.14);box-shadow:0 26px 54px rgba(80,55,30,.15);overflow:hidden}
+.win-h{padding:13px 18px;display:flex;gap:8px;align-items:center;border-bottom:1px solid rgba(120,95,70,.10);background:rgba(255,255,255,.55)}
+.win-h .wt{font-size:14px;font-weight:700}
+.win-h .ws{font-size:11px;color:#9B8D7C;margin-left:2px}
+.win-h .wicons{margin-left:auto;display:flex;gap:2px}
+.win-b{padding:6px 18px 16px;font-size:12.5px}
+.sec-t{font-size:11.5px;font-weight:700;letter-spacing:.1em;color:#B0653A;margin:15px 0 5px;display:flex;align-items:center;gap:7px}
+.sec-t::after{content:"";flex:1;height:1px;background:rgba(120,95,70,.12)}
+.sec-t:first-child{margin-top:10px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed rgba(120,95,70,.12)}
+.setrow:last-child{border-bottom:0}
+.sl{font-size:12.5px;font-weight:650;color:#3D332A}
+.sd{font-size:11px;color:#8E8070;margin-top:1px;line-height:1.5}
+.days{display:flex;gap:6px}
+.day{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:650;color:#9C8D7C;border:1px dashed rgba(120,100,80,.38)}
+.day.on{background:#C97A4B;color:#fff;border:1px solid #C97A4B;box-shadow:0 5px 12px rgba(180,95,45,.3)}
+.ttable{display:flex;flex-direction:column;gap:4px;margin-top:7px}
+.trow{display:grid;grid-template-columns:64px 1fr 8px 1fr 14px;align-items:center;gap:5px;font-size:11.5px;color:#5C4F41}
+.tcell{background:rgba(120,95,70,.07);border-radius:8px;padding:3.5px 0;text-align:center;font-variant-numeric:tabular-nums;font-weight:650;color:#3D332A}
+.tcell.tname{background:rgba(201,122,75,.09);color:#8A4B22;border-bottom:1px dashed rgba(201,122,75,.55);border-radius:7px 7px 2px 2px;font-size:11px;padding:3.5px 2px;white-space:nowrap}
+.trow.thead{font-size:10px;color:#A99A87;letter-spacing:.05em;padding:0 0 1px}
+.trow.thead span{text-align:center}
+.veseg{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:7px 10px;border-radius:12px;background:rgba(201,122,75,.07)}
+.veseg .vl{font-size:11.5px;font-weight:700;color:#4A3D31}
+.veseg .vd{font-size:10.5px;color:#94867A;margin-top:1px;line-height:1.45}
+.seg.tiny span{padding:3px 7px;font-size:10.5px;white-space:nowrap}
+.thint{font-size:10.5px;color:#94867A;line-height:1.55;margin-top:7px}
+.tdash{text-align:center;color:#B3A594}
+.tdel{color:#B8AA98;font-size:14px;line-height:1;text-align:center}
+.tadd{font-size:11.5px;color:#B0653A;font-weight:700;margin-top:8px;display:inline-flex;align-items:center;gap:4px}
+.ckrow{display:flex;align-items:center;gap:8px;padding:5.5px 0;font-size:12.5px;color:#3D332A}
+.cbox{width:16px;height:16px;border-radius:5px;border:1.5px solid rgba(120,95,70,.42);flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+.cbox.on{background:#C97A4B;border-color:#C97A4B}
+.ckrow .rt{margin-left:auto;font-size:11.5px;color:#8E8070;font-variant-numeric:tabular-nums}
+.toggle-row{display:flex;align-items:center;gap:10px;padding:7px 0}
+.toggle-row .tt{flex:1}
+.thumbs{display:flex;gap:10px;margin-top:8px}
+.thumb{position:relative;width:94px}
+.thumb .tim{height:64px;border-radius:14px;background-size:cover;background-position:center;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.thumb .tn{font-size:11px;color:#7C6E5E;text-align:center;margin-top:5px;font-weight:650}
+.thumb.sel .tim{border-color:#C97A4B;box-shadow:0 8px 16px rgba(180,100,50,.28)}
+.thumb.sel .tn{color:#B0653A}
+.thumb .tick{position:absolute;top:-6px;right:-6px;width:19px;height:19px;border-radius:50%;background:#C97A4B;color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid #FBF7F0}
+.thumb.add .tim{border:1.5px dashed rgba(120,100,80,.38);display:flex;align-items:center;justify-content:center;color:#A89883;background:transparent;box-shadow:none}
+.authbox{margin-top:8px;border-radius:16px;padding:12px 13px;background:rgba(236,160,80,.13);border:1px solid rgba(200,125,55,.26)}
+.ah{display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:700;color:#5A3418}
+.authbox p{margin:6px 0 10px;font-size:11px;line-height:1.6;color:#7A5B40}
+.abtns{display:flex;gap:8px}
+.abtns .btn{height:30px;font-size:12px;border-radius:9px;padding:0 15px}
+.abtns .btn.pri{box-shadow:none}
+.abtns .btn.gho{background:rgba(255,255,255,.62)}
+.dp{font-size:11.5px;font-weight:650;background:rgba(120,95,70,.08);padding:4px 9px;border-radius:9px;font-variant-numeric:tabular-nums;color:#3D332A;display:inline-flex;align-items:center;gap:6px}
+.dp.adddp{background:rgba(201,122,75,.13);color:#A85D31;border:1px dashed rgba(201,122,75,.5);white-space:nowrap}
+.setnote{font-size:10.5px;color:#94867A;line-height:1.55;margin-top:7px}
+.ctag{font-size:10.5px;font-weight:700;color:#B0653A;background:rgba(201,122,75,.14);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.privacy{display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 11px;border-radius:12px;background:rgba(120,95,70,.06);font-size:11px;color:#7C6E5E;line-height:1.5}
+
+/* =====================================================
+   06 themes + legend
+   ===================================================== */
+.themecard{position:relative;border-radius:26px;overflow:hidden;padding:44px 20px 28px;display:flex;justify-content:center;min-height:430px;border:1px solid rgba(255,255,255,.25);box-shadow:0 18px 40px rgba(60,40,20,.16)}
+.tlab{position:absolute;left:16px;top:14px;z-index:2;font-size:11px;font-weight:700;letter-spacing:.08em;padding:5px 12px;border-radius:999px;background:rgba(252,247,239,.8);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#3B2E22}
+.tlab.light{background:rgba(252,247,239,.8);color:#3B2E22}
+.bg-paper{background:linear-gradient(rgba(248,242,233,.42),rgba(248,242,233,.42)),url("assets/浅纸感.png") 20% 30%/175% auto no-repeat #EDE4D6}
+.bg-dusk{background:url("assets/暮色山景.png") center/cover no-repeat}
+.bg-forest{background:url("assets/深林暮霭.png") center/cover no-repeat}
+
+.legend{display:grid;grid-template-columns:1fr 0.9fr 1.3fr;gap:30px}
+.lg-h{font-size:12px;font-weight:700;letter-spacing:.08em;color:#3D332A;margin:0 0 11px}
+.swatches{display:flex;gap:10px}
+.sw1{width:86px;border-radius:14px;padding:9px 0 8px;text-align:center;font-size:12px;font-weight:700}
+.sw1 small{display:block;font-size:10px;font-weight:650;opacity:.72;margin-top:1px}
+.d2s{background:#FDF1E4;color:#8A5322;border:1px solid rgba(205,140,75,.26)}
+.d1s{background:#FADFC5;color:#7A4212;border:1px solid rgba(190,115,45,.28)}
+.d0s{background:#F4C392;color:#3B2410;border:1px solid rgba(160,80,15,.3)}
+.dots{display:flex;flex-direction:column;gap:10px}
+.dotline{display:flex;align-items:center;gap:10px;font-size:12.5px;color:#3D332A;font-weight:650}
+.bigdot{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 2.5px #FBF7F0,0 0 0 3.5px rgba(0,0,0,.07)}
+.lg-note{font-size:11.5px;color:#8A7C6C;line-height:1.65;margin-top:10px}
+.specimen{display:flex;flex-direction:column;gap:8px}
+.spec{display:flex;align-items:center;gap:9px;border-radius:14px;padding:9px 11px;font-size:12px;line-height:1.5}
+.spec .st{flex:none;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.spec.off{background:#FBF7F0;border:1px dashed rgba(120,100,80,.38);color:#7C6E5E}
+.spec.off .st{background:rgba(120,100,80,.1);color:#8A7B69}
+.spec.hol{background:#FBEEE9;border:1px solid rgba(210,72,60,.26);color:#6E2C24}
+.spec.hol .st{background:rgba(210,72,60,.14);color:#B23A2E}
+.spec.done{background:rgba(255,255,255,.6);border:1px solid rgba(91,154,121,.36);color:#4F5F56}
+.spec.done .st{background:rgba(91,154,121,.16);color:#2F6A4E}
+
+.pageft{margin:86px 0 0;padding:26px 0 60px;border-top:1px solid rgba(90,70,50,.12);display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.pageft .fn{font-size:12px;color:#8A7B69;line-height:1.7}
+.pageft .fr{font-family:var(--sans);font-style:normal;font-weight:700;font-size:14px;color:#C3AF98;letter-spacing:2px}
+
+@media (max-width:1180px){
+  .grid3,.grid2,.legend{grid-template-columns:1fr}
+  .desk{height:auto;min-height:1000px}
+  .glasscap{position:relative;left:auto;top:auto;margin:24px}
+  .heroNote{position:relative;right:auto;top:auto;margin:0 24px 24px auto}
+  .resultstrip{flex-direction:column;align-items:stretch}
+  .resultcard{width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21v-6"/><path d="M8.5 3h7l-.8 6 2.8 2.8V14H6.5v-2.2L9.3 9l-.8-6z"/></symbol>
+  <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M7 6l6 6-6 6"/><path d="M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h7.5M17 7h3"/><circle cx="14.2" cy="7" r="2.4"/><path d="M4 12h1.8M11.2 12h8.8"/><circle cx="8.5" cy="12" r="2.4"/><path d="M4 17h9.5M19 17h1"/><circle cx="16.5" cy="17" r="2.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1112 0v5l1.6 2.2H4.4L6 16z"/><path d="M10 20.2a2.1 2.1 0 004 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.4 4.4L19 7.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 017.6 0v2.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.8 2.6 2.8 14.4 0 17M12 3.5c-2.8 2.6-2.8 14.4 0 17"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0112.8-5.3l2.7 2.8"/><path d="M20 5.5v4h-4"/><path d="M19.5 12a7.5 7.5 0 01-12.8 5.3l-2.7-2.8"/><path d="M4 18.5v-4h4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5.5l6.5 6.5L9 18.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l4.2-1 10.2-10.2-3.2-3.2L5 15.8 4 20z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 2.8v5.4c0 4.8-3.4 7.9-7.5 9.3-4.1-1.4-7.5-4.5-7.5-9.3V5.8L12 3z"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+
+  <!-- ================= PAGE HEADER ================= -->
+  <header class="pagehd">
+    <div>
+      <div class="kicker">界面效果图 · v2 · 2026-12-16</div>
+      <h1>心理辅导预约便签</h1>
+      <p class="lede">贴在桌面右侧的一条窄便签：本周预约、临近三档浅橙、预警圆点、完成勾选与续约，抬眼就能看完。下面依次是主界面、提醒触达、续约流程、收起与锁定、设置（晚修、自定义节次、春秋假与本地假期）、主题与色彩规范。</p>
+    </div>
+    <div class="hdmeta">
+      <span class="pill">宽 360 竖向窄条 · 始终置顶 · 可拖动</span>
+      <span class="pill">浅 / 深背景自动适配文字与提醒色</span>
+      <span class="pill">所有姓名班级均为示意数据</span>
+    </div>
+  </header>
+
+  <!-- ================= 01 HERO ================= -->
+  <section class="sec" style="margin-top:44px">
+    <div class="sech"><span class="no">01</span><h2>贴在桌面右侧的日常形态</h2><span class="en">Docked on the right edge</span></div>
+    <p class="secp">便签默认吸附屏幕右缘、始终置顶，可拖到任意位置。图中状态为周三 08:20：今天第 2 节还有一位学生没标记完成，顶部提醒条正在呼吸闪烁。</p>
+
+    <div class="desk">
+      <div class="heroNote" data-mount="hero"></div>
+
+      <div class="glasscap">
+        <div class="k">主界面 · 一图看懂</div>
+        <h3>六个部件，各管一件事</h3>
+        <div class="grow"><span class="gnum">1</span><div class="gtxt"><strong>闪烁提醒条</strong><span>今日还有预约没标记完成时出现，红底呼吸闪烁；全部完成后自动消失。</span></div></div>
+        <div class="grow"><span class="gnum">2</span><div class="gtxt"><strong>周视图（周日 → 周六）</strong><span>浅色底＝值班日；日期下方小圆点＝当天有预约；今日实心橙色。</span></div></div>
+        <div class="grow"><span class="gnum">3</span><div class="gtxt"><strong>卡片底色＝还有多久</strong><span>2 天后浅橙 · 1 天后橙色 · 当天深橙；3 天后及更远为素色卡片。</span></div></div>
+        <div class="grow"><span class="gnum">4</span><div class="gtxt"><strong>姓名左侧圆点＝预警级别</strong><span>黄 一般 · 橙 重点 · 红 特别，圆点带白环，压在任何底色上都看得清。</span></div></div>
+        <div class="grow"><span class="gnum">5</span><div class="gtxt"><strong>完成勾选</strong><span>点一下右侧圆圈即标记“已辅导”，随即询问是否预约下一次。</span></div></div>
+        <div class="grow"><span class="gnum">6</span><div class="gtxt"><strong>值班与倒计时</strong><span>右侧显示距寒假 / 暑假开始的天数，按你填写的校历计算。</span></div></div>
+      </div>
+
+      <div class="scenetag">DESKTOP · 暮色山景主题 · 宽 360 便签贴右缘</div>
+
+      <div class="taskbar">
+        <span class="tbic start"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg></span>
+        <span class="tbic search"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>搜索</span>
+        <span class="tbic"></span><span class="tbic"></span><span class="tbic"></span><span class="tbic"></span>
+        <span class="tbbell" data-ico="bell"></span>
+        <div class="tbclock"><b>08:20</b><span>2026/12/16 周三</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 02 REMINDERS ================= -->
+  <section class="sec">
+    <div class="sech"><span class="no">02</span><h2>提醒怎么触达</h2><span class="en">Notification &amp; alert states</span></div>
+    <p class="secp">提醒只针对预约当天触发一次主线：前一天 18:00 → 当天到校时 → 课前 1 小时 → 课后 10 分钟（可选）→ 未完成则每 15 分钟重复。默认只提醒当天第一个预约，其他预约在便签里静静显示。</p>
+
+    <div class="grid3">
+      <!-- toast -->
+      <div class="plate darkstage">
+        <div class="toastwrap">
+          <div class="toastghost"></div>
+          <div class="toast">
+            <div class="tst">
+              <span class="tsicon"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16"/></svg></span>
+              <span>心理辅导提醒</span><span class="tstime">现在</span>
+              <span class="tsx"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></span>
+            </div>
+            <div class="ttl">第2节 08:55 · 张××</div>
+            <div class="tsub">八(3)班 · 特别关注 · 还没标记完成</div>
+            <div class="tbtns">
+              <span class="tbtn p">标记已完成</span>
+              <span class="tbtn g">稍后提醒 · 15 分钟</span>
+            </div>
+          </div>
+        </div>
+        <p class="capdark">Windows 通知中心弹窗：点“标记已完成”直接回写便签；不点则留在通知中心，并按间隔再次弹出。</p>
+      </div>
+
+      <!-- flash bar states -->
+      <div class="plate remindcol">
+        <div class="bars">
+          <div class="barlab">有未完成 · 红底呼吸闪烁</div>
+          <div class="flash"><span class="pulse"></span><div class="ftxt"><div class="f1">第2节 08:55 · 张×× 还没标记完成</div><div class="f2">点右侧圆圈即可完成，提醒随之消失</div></div><button class="fb">标记完成</button></div>
+          <div class="barlab">当日全部完成 · 转绿并安静</div>
+          <div class="flash ok"><span class="pulse"></span><div class="ftxt"><div class="f1">今天 2 条辅导都已完成</div><div class="f2">第3条李×× 已预约下次 · 12-23 周三 第2节</div></div></div>
+          <div class="barlab">当日无预约 · 只留一行</div>
+          <div class="flash quiet">今天没有预约，好好休息</div>
+        </div>
+        <p class="capnote" style="margin-top:14px">贴在便签顶部、不遮挡内容；展开与收起时都常驻同一位置。</p>
+      </div>
+
+      <!-- timeline -->
+      <div class="plate remindcol">
+        <div class="tl">
+          <div class="tli"><span class="tt">前一天 18:00</span><span class="td">明天有预约，提前知会一声</span></div>
+          <div class="tli"><span class="tt">当天 07:20</span><span class="td">到校早读前，今日待办摘要</span></div>
+          <div class="tli"><span class="tt">课前 1 小时</span><span class="td">如 08:55 的课 → 07:55 响铃</span></div>
+          <div class="tli off"><span class="tt">课前 10 分钟</span><span class="td">可选项，默认关闭</span></div>
+          <div class="tli rep"><span class="tt">之后每 15 分钟</span><span class="td">重复提醒，直到勾选“已辅导”</span></div>
+        </div>
+        <div class="tl-switch">
+          <span class="sw on"></span>
+          <div><div class="sl">只提醒当天第一个预约</div><div class="sd">关闭后，当天每个预约都按上述时刻提醒</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 03 FLOW ================= -->
+  <section class="sec">
+    <div class="sech"><span class="no">03</span><h2>完成 → 续约，三步</h2><span class="en">Completion &amp; rebooking</span></div>
+    <p class="secp">勾选不需要打开任何详情页；紧接着把“要不要约下一次”问在一屏里，选“要”就直接带入学生信息，只确认时间。</p>
+
+    <div class="grid3">
+      <div class="plate tint">
+        <span class="step">第 1 步 · 点一下圆圈</span>
+        <div class="snap" data-mount="snapA"></div>
+        <p class="capnote">点右侧圆圈即完成：卡片变淡、打勾，5 秒内可撤销。误点也不会打乱排期。</p>
+      </div>
+
+      <div class="plate tint">
+        <span class="step">第 2 步 · 问一句</span>
+        <div class="modal">
+          <div class="mic"><span data-ico="check" data-sz="22" data-sw="2.4"></span></div>
+          <h4>这次辅导已完成</h4>
+          <div class="msub">张×× · 第2节 · 八(3)班</div>
+          <div class="mq">有没有预约下一次？</div>
+          <div class="mh">选“已预约”会自动带入学生信息，只需确认时间</div>
+          <div class="mbtns">
+            <span class="btn pri">已预约，去安排时间</span>
+            <span class="btn gho">暂时没有</span>
+          </div>
+          <div class="mfoot">选“暂时没有”：本次流程结束，卡片保持已完成；之后随时可再约。</div>
+        </div>
+      </div>
+
+      <div class="plate tint">
+        <span class="step">第 3 步 · 只确认时间</span>
+        <div data-mount="form"></div>
+        <p class="capnote">日期默认落在下一个值班日，节次沿用上一次；重复周期可在这里改成每周 / 每半月 / 仅一次。</p>
+      </div>
+    </div>
+
+    <div class="plate resultstrip">
+      <div class="rtxt">
+        <h4>保存后，卡片直接出现在那一天</h4>
+        <p>保存即生效：12-23 周三的列表里出现这张卡，带“每周三 · 遇假顺延”的标记；后续每周自动生成，遇到法定节假日或非值班日顺延到下一个值班日，每次自动记为第 N 次跟进。</p>
+      </div>
+      <div class="resultcard" data-mount="resultCard"></div>
+    </div>
+  </section>
+
+  <!-- ================= 04 FOLDED / LOCK ================= -->
+  <section class="sec">
+    <div class="sech"><span class="no">04</span><h2>收起与离开锁定</h2><span class="en">Folded &amp; privacy lock</span></div>
+    <p class="secp">上课时不想被一块大板子占着屏幕，可以收成一条；离开座位时自动模糊，学生路过也看不到姓名。不做悬浮球，折叠只有“变一条”这一种形态。</p>
+
+    <div class="grid2">
+      <div class="plate" style="padding:16px">
+        <div class="stage">
+          <div class="foldbar">
+            <span class="pulse"></span>
+            <div class="fbm">
+              <div class="fb1">心理辅导 · 今日 1 条待完成</div>
+              <div class="fb2">第2节 08:55 张×× · 八(3)班</div>
+            </div>
+            <span class="fchev" data-ico="collapse" data-sz="14"></span>
+          </div>
+        </div>
+        <p class="capnote" style="margin-top:16px"><b>折叠条</b>：点标题栏可收起成一条，待完成数量、最近一条预约和红点仍在，点一下展开回完整便签。</p>
+      </div>
+
+      <div class="plate" style="padding:16px">
+        <div class="stage">
+          <div class="lockwrap">
+            <div class="blurcase" data-mount="lockcards"></div>
+            <div class="lockov">
+              <span class="lockc" data-ico="lock" data-sz="20"></span>
+              <b>已锁定</b>
+              <span>点击输入密码解锁</span>
+              <em>连续 5 分钟无操作自动锁定（时间可改）</em>
+            </div>
+          </div>
+        </div>
+        <p class="capnote" style="margin-top:16px"><b>离开锁定</b>：整块内容模糊并盖住，只透出锁定状态；解锁后回到原样，数据都在本机。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 05 SETTINGS ================= -->
+  <section class="sec">
+    <div class="sech"><span class="no">05</span><h2>设置：把学校的作息搬进来</h2><span class="en">Schedule, reminders &amp; calendar</span></div>
+    <p class="secp">左边管值班日、节次与提醒，右边管外观、节假日授权和校历。节次名称、时间、晚修节数、春秋假与本地假期都直接改，不改代码。</p>
+
+    <div class="grid2">
+      <!-- settings win 1 -->
+      <div class="plate setplate">
+        <div class="win">
+          <div class="win-h"><span class="wt">设置</span><span class="ws">排期与提醒</span><span class="wicons"><span class="ib" data-ico="x" data-sz="14"></span></span></div>
+          <div class="win-b">
+            <div class="sec-t">值班日</div>
+            <div class="setrow" style="border-bottom:0;padding-bottom:4px">
+              <div class="days">
+                <span class="day">日</span><span class="day on">一</span><span class="day">二</span><span class="day on">三</span><span class="day on">四</span><span class="day">五</span><span class="day">六</span>
+              </div>
+            </div>
+            <div class="sd" style="margin:2px 0 4px">非值班日也可以手动加预约，卡片会标“非值班日”提示；支持某周临时换班单独调整。</div>
+
+            <div class="sec-t">节次时间表（名称与时间都可改）</div>
+            <div class="veseg">
+              <div><div class="vl">晚修节数</div><div class="vd">选几节就加几行，名称也能改</div></div>
+              <div class="seg tiny"><span>无</span><span>1 节</span><span class="on">2 节</span><span>3 节</span></div>
+            </div>
+            <div class="ttable">
+              <div class="trow thead"><span>节次名称</span><span>开始</span><span></span><span>结束</span><span></span></div>
+              <div class="trow"><span class="tcell tname">第1节</span><span class="tcell">08:00</span><span class="tdash">–</span><span class="tcell">08:40</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第2节</span><span class="tcell">08:55</span><span class="tdash">–</span><span class="tcell">09:35</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">大课间</span><span class="tcell">09:35</span><span class="tdash">–</span><span class="tcell">10:05</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第3节</span><span class="tcell">10:05</span><span class="tdash">–</span><span class="tcell">10:45</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第4节</span><span class="tcell">10:55</span><span class="tdash">–</span><span class="tcell">11:35</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第5节</span><span class="tcell">14:00</span><span class="tdash">–</span><span class="tcell">14:40</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第6节</span><span class="tcell">14:55</span><span class="tdash">–</span><span class="tcell">15:35</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">第7节</span><span class="tcell">15:50</span><span class="tdash">–</span><span class="tcell">16:30</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">课后服务</span><span class="tcell">16:40</span><span class="tdash">–</span><span class="tcell">17:25</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">晚修1</span><span class="tcell">19:00</span><span class="tdash">–</span><span class="tcell">19:50</span><span class="tdel">×</span></div>
+              <div class="trow"><span class="tcell tname">晚修2</span><span class="tcell">20:00</span><span class="tdash">–</span><span class="tcell">20:50</span><span class="tdel">×</span></div>
+            </div>
+            <span class="tadd" data-ico-pre="plus">添加一节</span>
+            <div class="thint">点名称直接改字，比如改成「大课间」「课后服务」「晚修1」；预约卡片、提醒和续约都沿用改后的名字。时间点一下就能调。</div>
+
+            <div class="sec-t">提醒时刻</div>
+            <div class="ckrow"><span class="cbox on" data-ico="check" data-sz="11" data-sw="3"></span><span>前一天 18:00 提醒明天</span><span class="rt">18:00</span></div>
+            <div class="ckrow"><span class="cbox on" data-ico="check" data-sz="11" data-sw="3"></span><span>当天到校时提醒</span><span class="rt">07:20</span></div>
+            <div class="ckrow"><span class="cbox on" data-ico="check" data-sz="11" data-sw="3"></span><span>辅导时间前 1 小时</span><span class="rt">课前 60 分钟</span></div>
+            <div class="ckrow"><span class="cbox"></span><span>辅导时间前 10 分钟</span><span class="rt">课前 10 分钟</span></div>
+            <div class="toggle-row">
+              <span class="sw on"></span>
+              <div class="tt"><div class="sl">未完成时每 15 分钟重复提醒</div><div class="sd">直到回到便签勾选“已辅导”为止</div></div>
+            </div>
+            <div class="toggle-row" style="padding-top:0">
+              <span class="sw on"></span>
+              <div class="tt"><div class="sl">只提醒当天第一个预约</div><div class="sd">关闭后当天每个预约都按上述时刻提醒</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- settings win 2 -->
+      <div class="plate setplate">
+        <div class="win">
+          <div class="win-h"><span class="wt">设置</span><span class="ws">外观、节假日与校历</span><span class="wicons"><span class="ib" data-ico="x" data-sz="14"></span></span></div>
+          <div class="win-b">
+            <div class="sec-t">背景主题</div>
+            <div class="thumbs">
+              <div class="thumb"><div class="tim" style="background-image:url('assets/浅纸感.png');background-size:175% auto;background-position:20% 30%"></div><div class="tn">浅纸感</div></div>
+              <div class="thumb sel"><div class="tim" style="background-image:url('assets/暮色山景.png')"></div><div class="tick" data-ico="check" data-sz="11" data-sw="2.6"></div><div class="tn">暮色山景</div></div>
+              <div class="thumb"><div class="tim" style="background-image:url('assets/深林暮霭.png')"></div><div class="tn">深林暮霭</div></div>
+              <div class="thumb add"><div class="tim" data-ico="plus" data-sz="18"></div><div class="tn">自定义图片</div></div>
+            </div>
+            <div class="sd" style="margin-top:9px">文字、卡片和提醒条的颜色会随背景明暗自动切换（浅底用深字、深底用浅字与低饱和橙），不用自己配色。</div>
+
+            <div class="sec-t">所在城市</div>
+            <div class="setrow">
+              <div><div class="sl">用于识别节假日与校历归属</div><div class="sd">首次启动时询问，可在广东省 21 个地级市中改选</div></div>
+              <span class="dp">广东省 · 清远市 <span data-ico="chev" data-sz="11"></span></span>
+            </div>
+
+            <div class="authbox">
+              <div class="ah"><span data-ico="globe" data-sz="15"></span>允许联网获取节假日安排？</div>
+              <p>只在每年年底获取一次国务院发布的放假与调休安排，用来标注放假、把假期里的预约顺延到下一个值班日。不上传任何预约或学生信息；不联网时用本机已缓存的数据。</p>
+              <div class="abtns"><span class="btn pri">允许</span><span class="btn gho">暂不，手动添加</span></div>
+            </div>
+
+            <div class="sec-t">本学期校历（寒暑假 · 春秋假 · 本地假期）</div>
+            <div class="setrow">
+              <div><div class="sl">寒假开始</div><div class="sd">按学校通知填写，填完即倒计时</div></div>
+              <span><span class="dp">2027-01-24</span><span class="ctag" style="margin-left:6px">32 天后</span></span>
+            </div>
+            <div class="setrow">
+              <div><div class="sl">春季开学</div><div class="sd">开学后倒计时自动切到暑假</div></div>
+              <span class="dp">2027-02-22</span>
+            </div>
+            <div class="setrow">
+              <div><div class="sl">暑假开始</div><div class="sd">各地市校历无统一公开数据，由老师填写</div></div>
+              <span><span class="dp">2027-07-11</span><span class="ctag" style="margin-left:6px">207 天后</span></span>
+            </div>
+            <div class="setrow">
+              <div><div class="sl">春假</div><div class="sd">按学校通知填写，日期可增删</div></div>
+              <span><span class="dp">04-05 → 04-07</span><span class="ctag" style="margin-left:6px">3 天</span></span>
+            </div>
+            <div class="setrow">
+              <div><div class="sl">秋假</div><div class="sd">按学校通知填写，日期可增删</div></div>
+              <span><span class="dp">11-08 → 11-10</span><span class="ctag" style="margin-left:6px">3 天</span></span>
+            </div>
+            <div class="setrow">
+              <div><div class="sl">本地特色假期</div><div class="sd">如三月三、盘王节、县庆等，按当地通知添加名称与起止</div></div>
+              <span class="dp adddp">+ 添加</span>
+            </div>
+            <div class="setnote">春秋假、本地假期和法定节假日一样：预约落在假期里自动顺延到下一个值班日，也一起计入倒计时。</div>
+
+            <div class="privacy"><span data-ico="shield" data-sz="16"></span>所有预约数据只保存在这台电脑；离开自动锁定 <span class="sw on" style="margin-left:auto"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 06 THEMES & TOKENS ================= -->
+  <section class="sec">
+    <div class="sech"><span class="no">06</span><h2>主题与色彩规范</h2><span class="en">Themes &amp; color tokens</span></div>
+    <p class="secp">同一张便签放在三种背景上：浅纸、暮色山景、深林暮霭。内容不变，字色、玻璃底、提醒色随背景明暗自动换算。</p>
+
+    <div class="grid3">
+      <div class="themecard bg-paper">
+        <span class="tlab light">浅纸感 · 深字浅底</span>
+        <div class="note mini" data-mini="light"></div>
+      </div>
+      <div class="themecard bg-dusk">
+        <span class="tlab light">暮色山景 · 深字浅底</span>
+        <div class="note mini" data-mini="light"></div>
+      </div>
+      <div class="themecard bg-forest">
+        <span class="tlab light">深林暮霭 · 浅字深底</span>
+        <div class="note mini dark" data-mini="dark"></div>
+      </div>
+    </div>
+
+    <div class="plate" style="margin-top:26px;padding:26px 28px">
+      <div class="legend">
+        <div>
+          <p class="lg-h">临近度 · 卡片底色（只表达“还有多久”）</p>
+          <div class="swatches">
+            <div class="sw1 d2s">2 天后<small>浅橙</small></div>
+            <div class="sw1 d1s">1 天后<small>橙色</small></div>
+            <div class="sw1 d0s">当天<small>深橙</small></div>
+          </div>
+          <p class="lg-note">3 天后及更远用素色半透明卡，不与提醒抢颜色。过期未完成的日期不会出现，只在“本周已过”里留一行记录。三档橙色比 v1 整体提浅一档，底下仍是同一套暖陶色系。</p>
+        </div>
+        <div>
+          <p class="lg-h">预警级别 · 姓名左侧圆点</p>
+          <div class="dots">
+            <div class="dotline"><span class="bigdot" style="background:#E2AC33"></span>黄 · 一般关注</div>
+            <div class="dotline"><span class="bigdot" style="background:#DF7735"></span>橙 · 重点跟进</div>
+            <div class="dotline"><span class="bigdot" style="background:#D2463A"></span>红 · 特别关注</div>
+          </div>
+          <p class="lg-note">圆点固定 9px 并带 2px 白环，压在任何一档橙底上都清晰；级别名称可在设置里改字。</p>
+        </div>
+        <div>
+          <p class="lg-h">三种特殊状态</p>
+          <div class="specimen">
+            <div class="spec off"><span class="st">非值班日</span><span>虚线卡片 · 周一至周四以外仍可手动添加，日期旁标“非值班日”</span></div>
+            <div class="spec hol"><span class="st">元旦放假</span><span>1 月 1 日（周五）休息 · 当天预约不出现，自动顺延到 1 月 4 日（周一）第 2 节</span></div>
+            <div class="spec done"><span class="st">已完成</span><span>卡片变淡打勾 · 带出“下次 12-23 周三 第2节 · 每周”</span></div>
+            <div class="spec hol"><span class="st">春秋假 · 本地假</span><span>与法定节假日同样标注，落在假期里的预约顺延到下一个值班日</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="pageft">
+    <div class="fn">效果图 v2 · 2026-12-16 · 字体：猫啃网糖圆体（SIL OFL 1.1，免费商用），生僻字回退阿里妈妈方圆体 VF（官方免费商用）。<br>图中时间为周三 08:20 的示意状态；姓名、班级、节次时间与校历日期均为演示数据，不代表真实学校安排。</div>
+    <div class="fr">心理辅导预约便签 · 效果图 v2</div>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var ic = function(n, s, sw){
+    s = s || 15; sw = sw || 1.8;
+    return '<svg class="ic" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+sw+'" stroke-linecap="round" stroke-linejoin="round"><use href="#i-'+n+'"/></svg>';
+  };
+
+  // fill static data-ico placeholders
+  document.querySelectorAll('[data-ico]').forEach(function(el){
+    el.innerHTML = ic(el.getAttribute('data-ico'), +(el.getAttribute('data-sz')||16), +(el.getAttribute('data-sw')||1.8));
+  });
+  document.querySelectorAll('.tadd[data-ico-pre]').forEach(function(el){
+    el.insertAdjacentHTML('afterbegin', ic(el.getAttribute('data-ico-pre'), 13));
+  });
+
+  // ---------- data ----------
+  var WEEK = [
+    {dw:'日', dn:13, duty:false, has:false},
+    {dw:'一', dn:14, duty:true,  has:false},
+    {dw:'二', dn:15, duty:false, has:false},
+    {dw:'三', dn:16, duty:true,  has:true, today:true},
+    {dw:'四', dn:17, duty:true,  has:true},
+    {dw:'五', dn:18, duty:false, has:true},
+    {dw:'六', dn:19, duty:false, has:true}
+  ];
+
+  var A = {
+    a1:{slotName:'第2节', start:'08:55', name:'张××', meta:'八(3)班 · 女 · 首次访谈', lvl:'high', lvn:'特别', note:'情绪低落 · 近期睡眠差', done:false, day:'today'},
+    a2:{slotName:'晚修1', start:'19:00', name:'李××', meta:'九(1)班 · 男 · 重复跟进 · 第3次', lvl:'mid', lvn:'重点', done:true, day:'today', next:'下次 12-23 周三 · 第2节 · 每周'},
+    a3:{slotName:'大课间', start:'09:35', name:'陈××', meta:'七(2)班 · 女 · 首次访谈', lvl:'low', lvn:'一般', done:false, day:'tomorrow'},
+    a4:{slotName:'第7节', start:'15:50', name:'林××', meta:'八(5)班 · 男 · 重复跟进 · 第1次', lvl:'mid', lvn:'重点', done:false, day:'d2'},
+    a5:{slotName:'第4节', start:'10:55', name:'黄××', meta:'七(6)班 · 女 · 首次访谈', lvl:'low', lvn:'一般', done:false, day:'d3'}
+  };
+  var SHADE = {today:'d0', tomorrow:'d1', d2:'d2', d3:'dn'};
+
+  // ---------- components ----------
+  function apptCard(a, opt){
+    opt = opt || {};
+    var shade = opt.shade || SHADE[a.day];
+    var isDone = opt.done != null ? opt.done : a.done;
+    var html = '<div class="appt ' + shade + (isDone ? ' done' : '') + '">' +
+      '<div class="tb"><span class="jd">' + a.slotName + '</span><span class="tm">' + a.start + '</span></div>' +
+      '<div class="mid">' +
+        '<div class="l1"><span class="lvd ' + a.lvl + '"></span><span class="nm">' + a.name + '</span><span class="lvname">' + a.lvn + '</span></div>' +
+        '<div class="meta">' + a.meta + '</div>' +
+        (a.note ? '<div class="memo">' + a.note + '</div>' : '') +
+        (isDone && !opt.noNext && a.next ? '<div class="nextchip">' + ic('repeat', 11) + a.next + '</div>' : '') +
+        (a.repeat ? '<div class="nextchip rep">' + ic('repeat', 11) + a.repeat + '</div>' : '') +
+      '</div>' +
+      '<span class="chk' + (isDone ? ' on' : '') + '">' + (isDone ? ic('check', 13, 2.4) : '') + '</span>' +
+    '</div>';
+    return html;
+  }
+
+  function flashBar(mini){
+    if (mini) return '<div class="flash"><span class="pulse"></span><div class="ftxt"><div class="f1">第2节 08:55 · 张×× 待辅导</div></div></div>';
+    return '<div class="flash"><span class="pulse"></span>' +
+      '<div class="ftxt"><div class="f1">第2节 08:55 · 张×× 还没标记完成</div><div class="f2">点右侧圆圈即可完成，提醒随之消失</div></div>' +
+      '<button class="fb">标记完成</button></div>';
+  }
+
+  function weekHTML(){
+    return '<div class="week">' + WEEK.map(function(d){
+      var cls = 'wd' + (d.duty ? ' duty' : '') + (d.today ? ' today' : '');
+      return '<div class="' + cls + '"><span class="dw">' + d.dw + '</span><span class="dn">' + d.dn + '</span>' + (d.has ? '<span class="dm"></span>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function groupHTML(key, title, sub, chip, shade){
+    var list = Object.keys(A).map(function(k){ return A[k]; }).filter(function(a){ return a.day === key; });
+    var cards = list.map(function(a){ return apptCard(a, {shade: shade}); }).join('');
+    return '<div class="dayh"><b>' + title + '</b><span class="dsub">' + sub + '</span>' + chip + '<span class="hline"></span><span class="cnt">' + list.length + ' 条</span></div>' +
+      '<div class="applist">' + cards + '</div>';
+  }
+
+  function footHTML(){
+    return '<div class="ft"><button class="addbtn">' + ic('plus', 14, 2.2) + '<span>新增预约</span></button>' +
+      '<div class="cd"><div class="cl">距寒假开始</div><div class="cv">32 <small>天</small></div></div></div>';
+  }
+
+  function heroHTML(){
+    return '<div class="note" data-annotate>' +
+      '<div class="nhd"><div><div class="ntitle">心理辅导预约</div><div class="nsub">12月16日 周三 · 第16周</div></div>' +
+      '<div class="nicons"><button class="ib">' + ic('collapse', 15) + '</button><button class="ib on">' + ic('pin', 15) + '</button><button class="ib">' + ic('sliders', 15) + '</button></div></div>' +
+      flashBar() + weekHTML() +
+      '<div class="pastrow"><span>本周已过</span><span class="pline"></span><span>周一 12-14 · 已完成 1 条</span>' + ic('chev', 11) + '</div>' +
+      groupHTML('today', '今天', '周三 12-16', '<span class="tg duty">值班日</span>', 'd0') +
+      groupHTML('tomorrow', '明天', '周四 12-17', '<span class="tg duty">值班日</span>', 'd1') +
+      groupHTML('d2', '周五', '12-18', '<span class="tg off">非值班日</span>', 'd2') +
+      groupHTML('d3', '周六', '12-19', '<span class="tg off">非值班日</span>', 'dn') +
+      footHTML() +
+    '</div>';
+  }
+
+  function miniInner(){
+    return '<div class="nhd"><div><div class="ntitle">心理辅导预约</div><div class="nsub">12月16日 周三</div></div>' +
+      '<div class="nicons"><button class="ib on">' + ic('pin', 14) + '</button></div></div>' +
+      flashBar(true) + weekHTML() +
+      '<div class="dayh"><b>今天</b><span class="dsub">周三 12-16</span><span class="tg duty">值班日</span><span class="hline"></span><span class="cnt">2 条</span></div>' +
+      '<div class="applist">' + apptCard(A.a1) + apptCard(A.a3) + '</div>' +
+      footHTML();
+  }
+
+  function formHTML(){
+    return '<div class="note" style="width:340px;padding:14px">' +
+      '<div class="formhd"><div class="fh-t">新增预约</div><button class="ib">' + ic('x', 15) + '</button></div>' +
+      '<div class="formbox"><div class="avatar">张</div><div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">张××</div><div style="font-size:11.5px;color:var(--ink2);margin-top:1px">八(3)班 · 女 · 特别关注</div></div><span class="tg duty">档案带入</span></div>' +
+      '<div>' +
+        '<div class="fld"><span class="fl">日期</span><span class="fv">12月23日 周三 <span class="edit">改</span></span></div>' +
+        '<div class="fld"><span class="fl">节次</span><span class="fv">第2节 · 08:55–09:35 <span class="edit">改</span></span></div>' +
+        '<div class="fld"><span class="fl">重复跟进</span><span class="seg"><span>仅一次</span><span class="on">每周</span><span>每半月</span></span></div>' +
+        '<div class="fld" style="border-bottom:0"><span class="fl">提醒</span><span class="fv" style="font-size:12px;font-weight:600">' + ic('bell', 13) + ' 按提醒时刻规则</span></div>' +
+      '</div>' +
+      '<div class="formtip">按<b>每周</b>自动生成：12-30、01-06、01-13…<br>遇法定节假日或非值班日，自动顺延到下一个值班日。</div>' +
+      '<div class="formbtns"><span class="btn gho">取消</span><span class="btn pri">保存预约</span></div>' +
+    '</div>';
+  }
+
+  // ---------- mount ----------
+  var mounts = {
+    hero: function(){ return heroHTML(); },
+    snapA: function(){
+      var a = Object.assign({}, A.a1, {done:true, next:''});
+      return '<div class="note" style="width:100%;padding:12px">' + apptCard(a, {done:true, noNext:true}) +
+        '<div class="undo">' + ic('check', 12, 2.4) + ' 已标记完成 · 正在询问是否续约<u>撤销</u></div></div>';
+    },
+    form: function(){ return formHTML(); },
+    resultCard: function(){
+      var a = {slotName:'第2节', start:'08:55', name:'张××', meta:'八(3)班 · 女 · 重复跟进 · 第1次', lvl:'high', lvn:'特别', note:'情绪低落随访', repeat:'每周三 第2节 · 遇假顺延', day:'d3'};
+      return '<div class="note" style="width:100%;padding:12px">' + apptCard(a, {shade:'dn'}) + '</div>';
+    },
+    lockcards: function(){ return apptCard(A.a1) + apptCard(A.a3); }
+  };
+  document.querySelectorAll('[data-mount]').forEach(function(el){
+    var k = el.getAttribute('data-mount');
+    if (mounts[k]) el.innerHTML = mounts[k]();
+  });
+  document.querySelectorAll('[data-mini]').forEach(function(el){
+    el.innerHTML = miniInner();
+  });
+
+  // ---------- annotation markers on hero ----------
+  function placeMarks(){
+    var note = document.querySelector('.note[data-annotate]');
+    if (!note) return;
+    note.querySelectorAll('.mk').forEach(function(m){ m.remove(); });
+    var nr = note.getBoundingClientRect();
+    if (nr.width === 0) return;
+    // [selector, number, side]  side: r = right edge, l = left edge
+    var list = [['.flash', 1, 'r'], ['.week', 2, 'r'], ['.appt', 3, 'r'], ['.appt .nm', 4, 'l'], ['.appt .chk', 5, 'r'], ['.ft', 6, 'r']];
+    var lastR = -999, lastL = -999;
+    list.forEach(function(item){
+      var el = note.querySelector(item[0]);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      var top = (r.top + r.bottom) / 2 - nr.top;
+      var m = document.createElement('span');
+      m.className = 'mk' + (item[2] === 'l' ? ' left' : '');
+      m.textContent = item[1];
+      if (item[2] === 'l'){
+        if (top < lastL + 27) top = lastL + 27;
+        lastL = top;
+      } else {
+        if (top < lastR + 27) top = lastR + 27;
+        lastR = top;
+      }
+      m.style.top = top + 'px';
+      note.appendChild(m);
+    });
+  }
+  requestAnimationFrame(function(){ placeMarks(); });
+  window.addEventListener('load', placeMarks);
+  window.addEventListener('resize', placeMarks);
+})();
+</script>
+</body>
+</html>

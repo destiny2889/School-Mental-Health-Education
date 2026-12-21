@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+dist/
+dist-slim/
+dist_*/
+
+# 本地测试与临时目录
+.test/
+*.log
+
+# 工作目录内部文件（不上传）
+.workbuddy/
+
+# 系统杂项
+Thumbs.db
+.DS_Store
+Desktop.ini

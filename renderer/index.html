@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'">
+<title>心理辅导预约便签</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="note" class="note hidden"></div>
+  <div id="foldbar" class="foldbar hidden" data-act="expand" title="点击展开便签"></div>
+  <div id="panel" class="panel hidden"></div>
+  <div id="onboard" class="onboard hidden"></div>
+  <div id="lockover" class="lockover hidden"></div>
+  <div id="overlayRoot"></div>
+</div>
+<div id="toastHost"></div>
+<script src="cities.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

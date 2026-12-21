@@ -1,0 +1,2170 @@
+'use strict';
+/* 心理辅导预约便签 · 主进程
+ * 负责：窗口、数据存储、提醒调度、系统通知、节假日联网、主题、锁定、开机自启
+ */
+const { app, BrowserWindow, ipcMain, dialog, Notification, nativeImage, screen, net, powerMonitor, Tray, Menu, clipboard } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const http = require('http');
+const https = require('https');
+const { spawn } = require('child_process');
+
+const APP_ID = 'cn.psych.consultnote';
+const WIN_W = 392;
+app.setAppUserModelId(APP_ID);
+
+let win = null;
+let tray = null;
+let store = null;
+let dataFile = null;
+let themeCache = null;
+let notifyRefs = new Set();
+let holidayFetching = {};
+let holidayLastAttempt = 0;
+/* 检查更新：运行时状态（不写入数据文件） */
+var updateState = { checking: false, downloading: false, progress: null, result: null, downloaded: null };
+var lastAutoUpdateTry = 0;
+
+/* ------------------------------------------------------------------ 默认数据 */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function defaultStore() {
+  return {
+    version: 1,
+    appointments: [],
+    pending: [],
+    /* 辅导记录：首次记录卡（first）/ 追踪跟进记录卡（follow），由老师在便签里直接撰写 */
+    records: [],
+    settings: {
+      onboarded: false,
+      /* 窗口是否始终置顶（默认开启）；与是否显示在任务栏分开控制 */
+      pinTop: true,
+      /* 是否在任务栏显示按钮（默认关闭，只留托盘图标；收起时始终不显示） */
+      showInTaskbar: false,
+      /* 署名：显示在便签与系统通知里，仅本机保存 */
+      signature: { name: '', show: true },
+      /* 反馈邮箱：用于一键打开邮件客户端，可随时在设置里改 */
+      feedbackEmail: '',
+      /* 检查更新：更新清单地址（update.json / latest.yml / Releases 接口）、每天自动检查、忽略的版本 */
+      update: { feedUrl: '', autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
+      dutyDays: [1, 3, 4],
+      dutyOverrides: {},
+      slots: [
+        { id: 's1', name: '第1节', start: '08:00', end: '08:40' },
+        { id: 's2', name: '第2节', start: '08:55', end: '09:35' },
+        { id: 's3', name: '第3节', start: '10:00', end: '10:40' },
+        { id: 's4', name: '第4节', start: '10:55', end: '11:35' },
+        { id: 's5', name: '第5节', start: '14:00', end: '14:40' },
+        { id: 's6', name: '第6节', start: '14:55', end: '15:35' },
+        { id: 's7', name: '第7节', start: '15:50', end: '16:30' },
+        { id: 's8', name: '第8节', start: '16:45', end: '17:25' },
+        { id: 'e1', name: '晚修1', start: '19:00', end: '19:50', evening: true },
+        { id: 'e2', name: '晚修2', start: '20:00', end: '20:50', evening: true },
+        { id: 'e3', name: '晚修3', start: '20:55', end: '21:40', evening: true }
+      ],
+      eveningCount: 2,
+      reminders: {
+        prevDay: true, prevDayTime: '18:00',
+        dayMorning: true, dayMorningTime: '07:20',
+        before1h: true, before10m: false,
+        repeatMin: 15, onlyFirstOfDay: true,
+        /* 未定时预约：记录当天下午一次；之后每天 早上 / 下午 / 晚上 各提醒一次，直到安排时间 */
+        unsched: { sameDay: '15:30', morning: '07:20', afternoon: '15:30', evening: '19:30' }
+      },
+      repeatDefault: 'weekly',
+      /* 外部接入：本机 HTTP 接口 + 收件箱文件夹（供微信转发 / 小程序 / 快捷指令调用） */
+      api: { enabled: true, port: 47821, token: '' },
+      options: {
+        grades: ['七年级', '八年级', '九年级', '高一', '高二', '高三'],
+        classes: ['1班', '2班', '3班', '4班', '5班', '6班', '7班', '8班', '9班', '10班', '11班', '12班']
+      },
+      levels: [
+        /* 并非每个学生都是预警对象：无预警（绿点）为默认 */
+        { id: 'none', name: '无预警', color: '#5B9A79' },
+        { id: 'low', name: '一般', color: '#E2AC33' },
+        { id: 'mid', name: '重点', color: '#DF7735' },
+        { id: 'high', name: '特别', color: '#D2463A' }
+      ],
+      theme: { id: 'dusk', mode: 'auto', customPath: null },
+      lock: { enabled: true, autoLockMin: 5, passwordHash: '' },
+      city: { province: '广东省', city: '清远市' },
+      holidays: { allow: null, updatedAt: '', years: {}, sources: {} },
+      calendar: {
+        winterStart: '', springStart: '', summerStart: '',
+        springBreak: { start: '', end: '' },
+        autumnBreak: { start: '', end: '' },
+        localBreaks: []
+      },
+      bounds: null
+    }
+  };
+}
+
+/* ------------------------------------------------------------------ 内置法定节假日（来自国务院办公厅通知，联网失败也能用） */
+var BUILTIN_HOLIDAYS = (function () {
+  var out = {};
+  function add(year, name, ranges) {
+    out[year] = out[year] || {};
+    ranges.forEach(function (r) {
+      var d = parseYmd(r[0]), end = parseYmd(r[1] || r[0]);
+      while (d && end && d <= end) { out[year][ymd(d)] = name; d = addDays(d, 1); }
+    });
+  }
+  /* 2026 年：国办发明电〔2025〕7 号 */
+  add(2026, '元旦', [['2026-01-01', '2026-01-03']]);
+  add(2026, '春节', [['2026-02-15', '2026-02-23']]);
+  add(2026, '清明节', [['2026-04-04', '2026-04-06']]);
+  add(2026, '劳动节', [['2026-05-01', '2026-05-05']]);
+  add(2026, '端午节', [['2026-06-19', '2026-06-21']]);
+  add(2026, '中秋节', [['2026-09-25', '2026-09-27']]);
+  add(2026, '国庆节', [['2026-10-01', '2026-10-07']]);
+  /* 2027 年：国务院办公厅 2026-11-05 通知 */
+  add(2027, '元旦', [['2027-01-01', '2027-01-03']]);
+  add(2027, '春节', [['2027-02-05', '2027-02-13']]);
+  add(2027, '清明节', [['2027-04-03', '2027-04-05']]);
+  add(2027, '劳动节', [['2027-05-01', '2027-05-05']]);
+  add(2027, '端午节', [['2027-06-09']]);
+  add(2027, '中秋节', [['2027-09-15']]);
+  add(2027, '国庆节', [['2027-10-01', '2027-10-07']]);
+  return out;
+})();
+/* 把内置节假日补进当前数据（不覆盖已有联网数据，只补缺失日期）；返回是否有改动 */
+function seedBuiltinHolidays(target) {
+  var st = target && target.settings ? target.settings : (store && store.settings);
+  if (!st) return false;
+  var h = st.holidays || (st.holidays = { allow: null, updatedAt: '', years: {}, sources: {} });
+  if (!h.years || typeof h.years !== 'object') h.years = {};
+  if (!h.sources || typeof h.sources !== 'object') h.sources = {};
+  var changed = false;
+  Object.keys(BUILTIN_HOLIDAYS).forEach(function (y) {
+    var cur = h.years[y] && typeof h.years[y] === 'object' ? h.years[y] : {};
+    var add = BUILTIN_HOLIDAYS[y];
+    var added = 0;
+    Object.keys(add).forEach(function (d) { if (!cur[d]) { cur[d] = add[d]; added++; } });
+    if (added) {
+      h.years[y] = cur;
+      if (!h.sources[y]) h.sources[y] = '内置';
+      else if (h.sources[y].indexOf('内置') < 0) h.sources[y] += '+内置';
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+/* ------------------------------------------------------------------ 读写 */
+function deepMerge(base, patch) {
+  if (patch === null || patch === undefined) return patch;
+  if (Array.isArray(patch)) return patch;
+  if (typeof patch !== 'object') return patch;
+  const out = (base && typeof base === 'object' && !Array.isArray(base)) ? Object.assign({}, base) : {};
+  Object.keys(patch).forEach(function (k) {
+    out[k] = deepMerge(out[k], patch[k]);
+  });
+  return out;
+}
+function loadStore() {
+  dataFile = path.join(app.getPath('userData'), 'data.json');
+  var def = defaultStore();
+  try {
+    if (fs.existsSync(dataFile)) {
+      var raw = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+      var merged = deepMerge(def, raw || {});
+      if (raw && raw.settings && Array.isArray(raw.settings.slots)) merged.settings.slots = raw.settings.slots;
+      if (raw && Array.isArray(raw.appointments)) merged.appointments = raw.appointments;
+      if (raw && Array.isArray(raw.pending)) merged.pending = raw.pending;
+      if (raw && Array.isArray(raw.records)) merged.records = raw.records;
+      store = merged;
+    } else {
+      store = def;
+    }
+  } catch (e) {
+    try { fs.copyFileSync(dataFile, dataFile + '.broken-' + Date.now()); } catch (e2) {}
+    store = def;
+  }
+  if (ensureNoneLevel(store)) { try { saveStore(); } catch (e4) {} }
+  if (seedBuiltinHolidays(store)) { try { saveStore(); } catch (e3) {} }
+}
+function saveStore() {
+  try {
+    fs.mkdirSync(path.dirname(dataFile), { recursive: true });
+    var tmp = dataFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8');
+    fs.renameSync(tmp, dataFile);
+  } catch (e) { console.error('saveStore failed', e); }
+}
+/* 旧数据/旧备份升级：补上“无预警”级别（放在最前，作为新预约默认值） */
+function ensureNoneLevel(target) {
+  var st = target && target.settings;
+  if (!st) return false;
+  if (!Array.isArray(st.levels) || !st.levels.length) { st.levels = defaultStore().settings.levels; return true; }
+  if (st.levels.some(function (l) { return l && l.id === 'none'; })) return false;
+  st.levels.unshift({ id: 'none', name: '无预警', color: '#5B9A79' });
+  return true;
+}
+
+/* ------------------------------------------------------------------ 数据备份 / 迁移（导出·导入） */
+var BACKUP_APP = 'psych-consult-note';
+var importCache = null; // { data, themeImage, summary }
+
+function backupPack() {
+  var data = JSON.parse(JSON.stringify(store));
+  var img = null;
+  try {
+    var tp = data.settings && data.settings.theme && data.settings.theme.customPath;
+    if (tp && fs.existsSync(tp)) {
+      var buf = fs.readFileSync(tp);
+      if (buf.length > 0 && buf.length <= 15 * 1024 * 1024) {
+        var ext = path.extname(tp).toLowerCase();
+        var mime = (ext === '.jpg' || ext === '.jpeg') ? 'image/jpeg' : (ext === '.webp' ? 'image/webp' : (ext === '.bmp' ? 'image/bmp' : 'image/png'));
+        img = { name: path.basename(tp), mime: mime, data: buf.toString('base64') };
+      }
+    }
+  } catch (e) {}
+  return {
+    app: BACKUP_APP, kind: 'backup', format: 1, exportedAt: new Date().toISOString(),
+    version: app.getVersion(), data: data, themeImage: img
+  };
+}
+
+function parseBackup(file) {
+  var raw;
+  try {
+    var st = fs.statSync(file);
+    if (st.size > 60 * 1024 * 1024) return { ok: false, msg: '文件太大，不像是本程序的备份文件' };
+    raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) { return { ok: false, msg: '文件读不出来，或者不是有效的 JSON 备份文件' }; }
+  if (!raw || raw.app !== BACKUP_APP || raw.kind !== 'backup' || !raw.data || typeof raw.data !== 'object' || Array.isArray(raw.data)) {
+    return { ok: false, msg: '这不是「心理辅导预约便签」导出的备份文件' };
+  }
+  var d = raw.data;
+  if (!Array.isArray(d.appointments) && !Array.isArray(d.pending) && !Array.isArray(d.records)) return { ok: false, msg: '备份文件里没有预约记录，可能已损坏' };
+  var clean = deepMerge(defaultStore(), d);
+  clean.appointments = Array.isArray(d.appointments) ? d.appointments.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
+  clean.pending = Array.isArray(d.pending) ? d.pending.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
+  clean.records = Array.isArray(d.records) ? d.records.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
+  if (d.settings && Array.isArray(d.settings.slots)) {
+    clean.settings.slots = d.settings.slots.filter(function (x) { return x && typeof x === 'object' && x.id; });
+  }
+  clean.settings.bounds = null; // 换电脑后按新机器重新定位
+  var ti = raw.themeImage;
+  var themeImage = null;
+  if (ti && typeof ti.data === 'string' && /^image\/(png|jpeg|webp|bmp)$/.test(ti.mime || '') && ti.data.length <= 22 * 1024 * 1024) {
+    themeImage = { mime: ti.mime, data: ti.data };
+  }
+  var summary = {
+    version: raw.version || '', exportedAt: raw.exportedAt || '',
+    appointments: clean.appointments.length, pending: clean.pending.length, records: clean.records.length,
+    hasTheme: !!themeImage, signature: (clean.settings.signature && clean.settings.signature.name) || ''
+  };
+  return { ok: true, data: clean, themeImage: themeImage, summary: summary };
+}
+
+/* ------------------------------------------------------------------ 日期工具 */
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function parseYmd(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null;
+  var d = new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  return isNaN(d.getTime()) ? null : d;
+}
+function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+function toMin(t) {
+  if (!/^\d{1,2}:\d{2}$/.test(t || '')) return 0;
+  var p = t.split(':');
+  return (+p[0]) * 60 + (+p[1]);
+}
+var WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/* 某天是否为法定节假日 / 春秋假 / 本地特色假期；返回名称或空 */
+function offName(dateStr) {
+  var h = store.settings.holidays;
+  if (h && h.years) {
+    var y = dateStr.slice(0, 4);
+    var map = h.years[y];
+    if (map && map[dateStr]) return { type: 'legal', name: map[dateStr] };
+  }
+  var cal = store.settings.calendar || {};
+  function inRange(r) { return r && r.start && r.end && dateStr >= r.start && dateStr <= r.end; }
+  if (inRange(cal.springBreak)) return { type: 'break', name: '春假' };
+  if (inRange(cal.autumnBreak)) return { type: 'break', name: '秋假' };
+  var locals = cal.localBreaks || [];
+  for (var i = 0; i < locals.length; i++) {
+    if (inRange(locals[i])) return { type: 'local', name: locals[i].name || '本地假期' };
+  }
+  return null;
+}
+function dutyOn(dateStr) {
+  var ov = store.settings.dutyOverrides || {};
+  if (typeof ov[dateStr] === 'boolean') return ov[dateStr];
+  var d = parseYmd(dateStr);
+  return !!d && store.settings.dutyDays.indexOf(d.getDay()) >= 0;
+}
+function effectiveDuty(dateStr) { return dutyOn(dateStr) && !offName(dateStr); }
+
+/* ------------------------------------------------------------------ 主题 */
+function builtinTheme(id) {
+  var map = { paper: '浅纸感.png', dusk: '暮色山景.png', forest: '深林暮霭.png' };
+  if (!map[id]) return null;
+  return path.join(__dirname, 'assets', map[id]);
+}
+function computeDark(file) {
+  try {
+    var img = nativeImage.createFromPath(file);
+    if (img.isEmpty()) return false;
+    var bmp = img.resize({ width: 24, height: 24 }).toBitmap();
+    var sum = 0, cnt = 0;
+    for (var i = 0; i + 3 < bmp.length; i += 4) {
+      var b = bmp[i], g = bmp[i + 1], r = bmp[i + 2];
+      sum += 0.299 * r + 0.587 * g + 0.114 * b; cnt++;
+    }
+    var avg = cnt ? sum / cnt : 255;
+    return avg < 118;
+  } catch (e) { return false; }
+}
+function getThemeInfo() {
+  var t = store.settings.theme || { id: 'dusk', mode: 'auto' };
+  var file = t.id === 'custom' ? t.customPath : builtinTheme(t.id);
+  if (!file || !fs.existsSync(file)) { file = builtinTheme('dusk'); }
+  var dark;
+  if (t.mode === 'dark') dark = true;
+  else if (t.mode === 'light') dark = false;
+  else dark = computeDark(file);
+  var dataUrl = '';
+  try {
+    var ext = path.extname(file).slice(1).toLowerCase();
+    var mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
+    dataUrl = 'data:' + mime + ';base64,' + fs.readFileSync(file).toString('base64');
+  } catch (e) {}
+  return { id: t.id, mode: t.mode || 'auto', dark: dark, dataUrl: dataUrl, hasCustom: !!(t.customPath && fs.existsSync(t.customPath)) };
+}
+
+/* ------------------------------------------------------------------ 元信息 */
+var cachedFp = '';
+function appFingerprint() {
+  if (cachedFp) return cachedFp;
+  try {
+    var buf;
+    if (app.isPackaged) {
+      var rawFs = null;
+      try { rawFs = require('original-fs'); } catch (e2) {}
+      buf = (rawFs || fs).readFileSync(path.join(process.resourcesPath, 'app.asar'));
+    } else {
+      var parts = [];
+      ['main.js', 'preload.js', 'renderer/app.js', 'renderer/style.css', 'renderer/index.html', 'package.json'].forEach(function (f) {
+        try { parts.push(fs.readFileSync(path.join(__dirname, f))); } catch (e) {}
+      });
+      buf = Buffer.concat(parts);
+    }
+    cachedFp = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16).toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
+  } catch (e) { cachedFp = '未知'; }
+  return cachedFp;
+}
+function uninstallerPath() {
+  try {
+    var dir = path.dirname(app.getPath('exe'));
+    var files = fs.readdirSync(dir);
+    for (var i = 0; i < files.length; i++) if (/^Uninstall.*\.exe$/i.test(files[i])) return path.join(dir, files[i]);
+  } catch (e) {}
+  return '';
+}
+function metaInfo() {
+  var autoLaunch = false;
+  try {
+    if (app.isPackaged) autoLaunch = app.getLoginItemSettings().openAtLogin;
+    else autoLaunch = app.getLoginItemSettings({ path: process.execPath, args: [app.getAppPath()] }).openAtLogin;
+  } catch (e) {}
+  return { version: app.getVersion(), autoLaunch: autoLaunch, dataPath: dataFile, isPackaged: app.isPackaged, hasPassword: !!(store.settings.lock && store.settings.lock.passwordHash), api: apiMeta(), inboxPath: inboxDir(), fingerprint: appFingerprint(), uninstaller: uninstallerPath(), update: updateSnapshot() };
+}
+function publicState(withTheme) {
+  var out = { data: store, meta: metaInfo() };
+  if (withTheme) out.theme = getThemeInfo();
+  return out;
+}
+function broadcast(extra) {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send('state:update', Object.assign(publicState(false), extra || {}));
+}
+
+/* ------------------------------------------------------------------ 窗口 */
+function workAreaFor(bounds) {
+  var display = screen.getDisplayMatching(bounds || { x: 0, y: 0, width: 1, height: 1 });
+  return display.workArea;
+}
+function defaultBounds() {
+  var wa = screen.getPrimaryDisplay().workArea;
+  return { x: wa.x + wa.width - WIN_W - 6, y: wa.y + 46, width: WIN_W, height: 760 };
+}
+function boundsVisible(b) {
+  if (!b || typeof b.x !== 'number' || typeof b.y !== 'number') return false;
+  var display = screen.getDisplayMatching(b);
+  var wa = display.workArea;
+  var ix = Math.min(b.x + WIN_W, wa.x + wa.width) - Math.max(b.x, wa.x);
+  var iy = Math.min(b.y + 80, wa.y + wa.height) - Math.max(b.y, wa.y);
+  return ix >= 80 && iy >= 40;
+}
+function clampToWorkArea(b) {
+  var wa = workAreaFor(b);
+  var w = WIN_W;
+  var h = Math.max(72, Math.min(b.height || 760, wa.height - 8));
+  var x = Math.max(wa.x - 20, Math.min(b.x, wa.x + wa.width - w + 20));
+  var y = Math.max(wa.y, Math.min(b.y, wa.y + wa.height - Math.min(h, 90)));
+  return { x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) };
+}
+function pinTopEnabled() { return !(store && store.settings && store.settings.pinTop === false); }
+function showInTaskbarEnabled() { return !!(store && store.settings && store.settings.showInTaskbar === true); }
+var winCollapsed = false;   /* 渲染端同步：便签处于收起小条状态时，始终不进任务栏 */
+function applyTaskbar() {
+  if (!win || win.isDestroyed()) return;
+  var show = showInTaskbarEnabled() && !winCollapsed;
+  try { win.setSkipTaskbar(!show); } catch (e) {}
+}
+/* 按设置应用「始终置顶」与「任务栏显示」两项：两者互不影响 */
+function applyPinTop() {
+  if (!win || win.isDestroyed()) return;
+  var on = pinTopEnabled();
+  try { win.setAlwaysOnTop(on, on ? 'floating' : 'normal'); } catch (e) {}
+  applyTaskbar();
+}
+function createWindow() {
+  var b = store.settings.bounds;
+  if (!boundsVisible(b)) b = defaultBounds();
+  var pin = pinTopEnabled();
+  b.width = WIN_W;
+  win = new BrowserWindow({
+    x: Math.round(b.x), y: Math.round(b.y), width: WIN_W, height: Math.min(900, Math.max(120, b.height || 760)),
+    frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false,
+    fullscreenable: false, alwaysOnTop: pin, skipTaskbar: !(showInTaskbarEnabled() && !winCollapsed), hasShadow: false,
+    backgroundColor: '#00000000', show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false, backgroundThrottling: false
+    }
+  });
+  applyPinTop();
+  try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (e) {}
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', function () { if (pinTopEnabled()) win.showInactive(); else win.show(); });
+  var saveTimer = null;
+  win.on('moved', function () {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (!win || win.isDestroyed()) return;
+      var nb = win.getBounds();
+      store.settings.bounds = { x: nb.x, y: nb.y, width: WIN_W, height: nb.height };
+      saveStore();
+    }, 400);
+  });
+  win.on('closed', function () { win = null; });
+}
+function showWindow() {
+  if (!win) return;
+  if (!win.isVisible()) win.show();
+  applyPinTop();
+  try { win.moveTop(); } catch (e) {}
+  win.focus();
+}
+function resizeWindowHeight(h) {
+  if (!win || win.isDestroyed()) return;
+  h = Math.round(Number(h) || 0);
+  if (h <= 0) return;
+  var cur = win.getBounds();
+  var wa = workAreaFor(cur);
+  var nh = Math.max(64, Math.min(h, wa.height - 10));
+  var ny = cur.y;
+  if (ny + nh > wa.y + wa.height) ny = wa.y + wa.height - nh;
+  if (ny < wa.y) ny = wa.y;
+  if (cur.height === nh && cur.y === ny) return;
+  win.setBounds({ x: cur.x, y: Math.round(ny), width: WIN_W, height: nh }, false);
+}
+
+/* ------------------------------------------------------------------ 托盘 */
+function createTray() {
+  try {
+    var iconFile = path.join(__dirname, 'build', 'icon.png');
+    if (!fs.existsSync(iconFile)) return;
+    var img = nativeImage.createFromPath(iconFile).resize({ width: 16, height: 16 });
+    tray = new Tray(img);
+    tray.setToolTip('心理辅导预约便签');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: '显示便签', click: showWindow },
+      { label: '打开设置', click: function () { showWindow(); if (win) win.webContents.send('ui:open-settings'); } },
+      { type: 'separator' },
+      { label: '退出', click: function () { app.isQuitting = true; app.quit(); } }
+    ]));
+    tray.on('click', showWindow);
+    tray.on('double-click', showWindow);
+  } catch (e) { console.error('tray failed', e); }
+}
+
+/* ------------------------------------------------------------------ 通知 */
+function sendNotification(title, body) {
+  if (!Notification.isSupported()) return;
+  try {
+    var sg = store.settings.signature;
+    if (sg && sg.name) title = title + ' · ' + sg.name;
+    var n = new Notification({ title: title, body: body, silent: false });
+    notifyRefs.add(n);
+    n.on('click', function () { showWindow(); });
+    n.on('close', function () { notifyRefs.delete(n); });
+    n.show();
+    setTimeout(function () { notifyRefs.delete(n); }, 120000);
+  } catch (e) { console.error('notify failed', e); }
+}
+
+/* ------------------------------------------------------------------ 提醒调度 */
+var sentMain = new Set();      // "aptId|kind" 当天主提醒已发
+var lastRepeat = new Map();    // aptId -> timestamp
+var lastDayKey = '';
+
+function slotOf(apt) {
+  var slots = store.settings.slots || [];
+  for (var i = 0; i < slots.length; i++) if (slots[i].id === apt.slotId) return slots[i];
+  return null;
+}
+function studentLabel(apt) {
+  var extra = [apt.grade, apt.cls].filter(Boolean).join('');
+  return (apt.name || '未命名') + (extra ? '（' + extra + '）' : '');
+}
+function tick() {
+  var now = new Date();
+  var today = ymd(now);
+  if (today !== lastDayKey) { lastDayKey = today; sentMain.clear(); lastRepeat.clear(); }
+  var nowMin = now.getHours() * 60 + now.getMinutes();
+  var r = store.settings.reminders || {};
+  var appts = store.appointments || [];
+  var tomorrow = ymd(addDays(now, 1));
+  var quiet = nowMin < 7 * 60 || nowMin >= 22 * 60;
+
+  // 当天最早一条（按节次开始时间）
+  var todayAppts = appts.filter(function (a) { return a.date === today; });
+  todayAppts.sort(function (a, b) { return toMin((slotOf(a) || {}).start || '00:00') - toMin((slotOf(b) || {}).start || '00:00'); });
+  var firstTodayId = todayAppts.length ? todayAppts[0].id : null;
+  // 明天最早一条（前一天提醒只提醒第一个）
+  var tomorrowAppts = appts.filter(function (a) { return a.date === tomorrow; });
+  tomorrowAppts.sort(function (a, b) { return toMin((slotOf(a) || {}).start || '00:00') - toMin((slotOf(b) || {}).start || '00:00'); });
+  var firstTomorrowId = tomorrowAppts.length ? tomorrowAppts[0].id : null;
+
+  appts.forEach(function (apt) {
+    if (apt.done) { lastRepeat.delete(apt.id); return; }
+    var slot = slotOf(apt);
+    var startMin = toMin(slot ? slot.start : '08:00');
+    var label = (slot ? slot.name + ' ' + slot.start : '节次已删除') + ' · ' + studentLabel(apt);
+    var dueKinds = [];
+    var repeatText = '';
+
+    // 前一天提醒（明天有预约）
+    if (apt.date === tomorrow && r.prevDay) {
+      var okPrev = r.onlyFirstOfDay ? apt.id === firstTomorrowId : true;
+      if (okPrev && nowMin >= toMin(r.prevDayTime || '18:00')) dueKinds.push('prev');
+    }
+    // 当天提醒
+    if (apt.date === today) {
+      var okFirst = r.onlyFirstOfDay ? apt.id === firstTodayId : true;
+      if (okFirst) {
+        if (r.dayMorning && nowMin >= toMin(r.dayMorningTime || '07:20')) dueKinds.push('morning');
+        if (r.before1h && nowMin >= startMin - 60) dueKinds.push('h1');
+        if (r.before10m && nowMin >= startMin - 10) dueKinds.push('m10');
+      }
+    }
+    // 过滤已发
+    var fresh = dueKinds.filter(function (k) { return !sentMain.has(apt.id + '|' + k); });
+    if (fresh.length) {
+      fresh.forEach(function (k) { sentMain.add(apt.id + '|' + k); });
+      // 一条通知只发一次；把同一时刻同时到期的其它 kind 也标记
+      dueKinds.forEach(function (k) { sentMain.add(apt.id + '|' + k); });
+      var extra = fresh.indexOf('prev') >= 0 && apt.date === tomorrow ? '明天有预约：' : '';
+      sendNotification('心理辅导提醒', extra + label + ' 还没标记完成');
+      return;
+    }
+
+    // 重复提醒：已开始但未完成 或 已过期未完成
+    var started = (apt.date === today && nowMin >= startMin) || (apt.date < today);
+    if (started && (r.repeatMin || 0) > 0 && !quiet) {
+      var skip = false;
+      if (apt.date === today && r.onlyFirstOfDay && apt.id !== firstTodayId) skip = true;
+      if (!skip) {
+        var last = lastRepeat.get(apt.id) || 0;
+        if (now.getTime() - last >= r.repeatMin * 60000) {
+          lastRepeat.set(apt.id, now.getTime());
+          var overdue = apt.date < today;
+          sendNotification('心理辅导提醒', (overdue ? '已过期还未完成：' : '还没标记完成：') + label);
+          if (win && !win.isDestroyed()) win.webContents.send('ui:alert', { id: apt.id });
+        }
+      }
+    }
+  });
+
+  tickUnscheduled(now, today, nowMin);
+}
+
+/* 未定时预约的高亮提醒：
+ * - 记录当天：到「当天下午」时刻提醒一次（若记录时已过该时刻则跳过）
+ * - 第二天起：每天 早上 / 下午 / 晚上 各提醒一次；错过多个时段只补最近一个
+ * - 直到老师为 TA 安排时间（或删除/改为已定时间）为止 */
+function tickUnscheduled(now, today, nowMin) {
+  var list = (store.pending || []).slice();
+  if (!list.length) return;
+  var u = Object.assign({ sameDay: '15:30', morning: '07:20', afternoon: '15:30', evening: '19:30' }, (store.settings.reminders || {}).unsched || {});
+  var fired = [];
+  list.forEach(function (p) {
+    if (!p || !p.id) return;
+    var cd = '';
+    if (p.createdAt) { var cdt = new Date(p.createdAt); if (!isNaN(cdt.getTime())) cd = ymd(cdt); }
+    if (!cd) cd = today;
+    if (today < cd) return;
+    var key = null;
+    if (today === cd) {
+      // 当天下午一次
+      if (nowMin >= toMin(u.sameDay || '15:30')) key = 'sameday';
+    } else {
+      var slots = [['evening', toMin(u.evening || '19:30')], ['afternoon', toMin(u.afternoon || '15:30')], ['morning', toMin(u.morning || '07:20')]];
+      for (var i = 0; i < slots.length; i++) {
+        if (nowMin >= slots[i][1]) { key = slots[i][0]; break; }
+      }
+    }
+    if (!key) return;
+    var stamp = today + '|' + key;
+    if (p.lastRemind === stamp) return;
+    p.lastRemind = stamp;
+    fired.push(p);
+  });
+  if (!fired.length) return;
+  try { saveStore(); } catch (e) {}
+  var names = fired.slice(0, 3).map(function (p) {
+    var g = [p.grade, p.cls].filter(Boolean).join('');
+    return (p.name || '未命名') + (g ? '（' + g + '）' : '');
+  }).join('、') + (fired.length > 3 ? ' 等 ' + fired.length + ' 条' : '');
+  sendNotification('未定时间的预约提醒', '还有 ' + fired.length + ' 条预约没安排时间：' + names + '。点开便签安排时间');
+  if (win && !win.isDestroyed()) {
+    if (!win.isVisible()) { try { win.showInactive(); } catch (e) {} }
+    win.webContents.send('ui:alert', { kind: 'pending', count: fired.length });
+  }
+}
+
+/* ------------------------------------------------------------------ 节假日联网 */
+function parseTimorYear(year) {
+  return function (j) {
+    if (!j || j.code !== 0 || !j.holiday) throw new Error('timor 返回异常');
+    var out = {};
+    Object.keys(j.holiday).forEach(function (k) {
+      var h = j.holiday[k];
+      if (h && h.holiday && h.date) out[h.date] = h.name || '法定节假日';
+    });
+    if (!Object.keys(out).length) throw new Error('timor 无数据');
+    return out;
+  };
+}
+function parseJiejiariapiYear(year) {
+  return function (j) {
+    if (!Array.isArray(j)) throw new Error('jiejiariapi 返回异常');
+    var out = {};
+    j.forEach(function (h) { if (h && h.isOffDay && h.day) out[h.day] = h.name || '法定节假日'; });
+    if (!Object.keys(out).length) throw new Error('jiejiariapi 无数据');
+    return out;
+  };
+}
+function parseHolidayCnYear(year) {
+  return function (j) {
+    if (!j || !Array.isArray(j.days)) throw new Error('holiday-cn 返回异常');
+    var out = {};
+    j.days.forEach(function (d) { if (d && d.isOffDay && d.date) out[d.date] = d.name || '法定节假日'; });
+    if (!Object.keys(out).length) throw new Error('holiday-cn 无数据');
+    return out;
+  };
+}
+/* 国内可直连的兜底源：tool.bitefu.net，一次请求返回全年每日类型（0 上班 / 1 周末 / 2 法定假日） */
+function parseBitefuYear(year) {
+  return function (j) {
+    if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('bitefu 返回异常');
+    var out = {};
+    Object.keys(j).forEach(function (k) {
+      if (j[k] === 2 || j[k] === '2') {
+        var s = String(k);
+        if (/^\d{8}$/.test(s)) out[s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8)] = '法定节假日';
+      }
+    });
+    if (!Object.keys(out).length) throw new Error('bitefu 无数据');
+    return out;
+  };
+}
+function allDateNums(year) {
+  var arr = [];
+  for (var m = 1; m <= 12; m++) {
+    var dn = new Date(year, m, 0).getDate();
+    for (var d = 1; d <= dn; d++) arr.push('' + year + pad(m) + pad(d));
+  }
+  return arr;
+}
+function holidaySources(year) {
+  return [
+    { name: 'timor.tech', url: 'https://timor.tech/api/holiday/year/' + year, parse: parseTimorYear(year), timeout: 4000 },
+    { name: 'jiejiariapi', url: 'https://api.jiejiariapi.com/v1/holidays/' + year, parse: parseJiejiariapiYear(year), timeout: 4000 },
+    { name: 'holiday-cn', url: 'https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/' + year + '.json', parse: parseHolidayCnYear(year), timeout: 4000 },
+    { name: 'bitefu', url: 'https://tool.bitefu.net/jiari/?d=' + allDateNums(year).join(','), parse: parseBitefuYear(year), timeout: 8000 }
+  ];
+}
+async function fetchHolidays(force) {
+  var h = store.settings.holidays;
+  if (!force && h.allow !== true) return { ok: false, msg: '未允许联网获取节假日数据' };
+  var now = new Date();
+  var years = Array.from(new Set([now.getFullYear(), now.getFullYear() + 1]));
+  var okYears = [], errs = [];
+  // 同一年份的多个数据源并行请求，全部等完（最长 7 秒）后合并：详细来源优先，内置数据补齐
+  async function oneYear(year) {
+    if (holidayFetching[year]) return null;
+    holidayFetching[year] = true;
+    try {
+      var srcs = holidaySources(year);
+      var got = [];
+      await Promise.all(srcs.map(function (src) {
+        return (async function () {
+          try {
+            var resp = await net.fetch(src.url, { signal: AbortSignal.timeout(src.timeout || 6000), cache: 'no-store' });
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            got.push({ name: src.name, map: src.parse(await resp.json()) });
+          } catch (e) {
+            errs.push(year + ' ' + src.name + ': ' + ((e && e.message) || String(e)));
+          }
+        })();
+      }));
+      if (!got.length) return null;
+      // 天数少的先合入，天数多的覆盖（避免只有 13 天法定假日的源把完整放假区间盖掉）
+      got.sort(function (a, b) { return Object.keys(a.map).length - Object.keys(b.map).length; });
+      var merged = {};
+      got.forEach(function (g) {
+        Object.keys(g.map).forEach(function (d) {
+          if (!merged[d]) merged[d] = g.map[d];
+          else if ((merged[d] === '法定节假日' || merged[d] === '节假日') && g.map[d] !== '法定节假日') merged[d] = g.map[d];
+        });
+      });
+      return { year: year, map: merged, names: got.map(function (g) { return g.name; }) };
+    } finally { delete holidayFetching[year]; }
+  }
+  var results = await Promise.all(years.map(oneYear));
+  results.forEach(function (r) {
+    if (!r) return;
+    var builtin = BUILTIN_HOLIDAYS[r.year] || {};
+    var prev = h.years[r.year] && typeof h.years[r.year] === 'object' ? h.years[r.year] : {};
+    var out = Object.assign({}, r.map);
+    Object.keys(prev).forEach(function (d) { if (!out[d] || out[d] === '法定节假日' || prev[d] !== '法定节假日') out[d] = prev[d]; });
+    Object.keys(builtin).forEach(function (d) { out[d] = builtin[d]; });
+    h.years[r.year] = out;
+    h.sources[r.year] = r.names.join('/') + (Object.keys(builtin).length ? '+内置' : '');
+    okYears.push(r.year);
+  });
+  if (okYears.length) {
+    h.updatedAt = new Date().toISOString();
+    saveStore();
+    broadcast();
+    var srcLabels = Array.from(new Set(okYears.map(function (y) { return h.sources[y]; })));
+    return { ok: true, msg: '已更新 ' + okYears.join('、') + ' 年节假日（来源：' + srcLabels.join('；') + '）' };
+  }
+  var avail = Object.keys(BUILTIN_HOLIDAYS);
+  return {
+    ok: false,
+    msg: '联网获取失败' + (avail.length ? '，已保留内置的 ' + avail.join('、') + ' 年放假安排及本机缓存' : '，已保留本机缓存') + '，不影响使用；网络恢复后可再点“重新获取”。' + (errs.length ? '（' + errs[0] + '）' : '')
+  };
+}
+
+/* ------------------------------------------------------------------ 外部预约接入（仅本机）
+ * 1) 本机 HTTP 接口：POST http://127.0.0.1:47821/api/appointment
+ *    - JSON：{ name, grade, cls, gender, level, memo, date?, slot?, text?, token? }
+ *    - 纯文本 / { text: "七年级3班张三预约心理辅导" } 会自动识别年级、班级、姓名
+ *    - 带合法 date + slot 记为已定时间预约；否则记为「未定时预约」进入待排期并高亮提醒
+ * 2) 收件箱文件夹：userData/inbox，放入 .json / .txt 自动导入，处理后移到 processed/
+ * 两种方式最终都走 addFromPayload()，供微信转发 / 小程序 / 快捷指令等后续对接。
+ */
+var apiState = { server: null, running: false, port: 0, error: '', enabled: false };
+var inboxScanning = false;
+
+function inboxDir() { return path.join(app.getPath('userData'), 'inbox'); }
+function inboxDoneDir() { return path.join(inboxDir(), 'processed'); }
+function ensureInbox() { try { fs.mkdirSync(inboxDoneDir(), { recursive: true }); } catch (e) {} }
+function apiMeta() {
+  var a = (store && store.settings && store.settings.api) || {};
+  return {
+    enabled: a.enabled !== false, port: +a.port || 47821, tokenSet: !!(a.token && String(a.token).length),
+    running: !!apiState.running, activePort: apiState.port || 0, error: apiState.error || '',
+    base: apiState.running ? ('http://127.0.0.1:' + apiState.port) : ''
+  };
+}
+
+/* 从一段转发的文字里粗略识别 年级 / 班级 / 姓名 / 性别；识别结果会填进表单让老师确认 */
+function parseTextInfo(text) {
+  var raw = String(text || '').replace(/\s+/g, ' ').trim();
+  var out = { name: '', grade: '', cls: '', gender: '', memo: raw ? raw.slice(0, 80) : '' };
+  if (!raw) return out;
+  var opts = (store.settings && store.settings.options) || {};
+  var grades = Array.isArray(opts.grades) ? opts.grades.slice() : [];
+  ['七年级', '八年级', '九年级', '高一', '高二', '高三'].forEach(function (g) { if (grades.indexOf(g) < 0) grades.push(g); });
+  grades.sort(function (a, b) { return b.length - a.length; });
+  var work = raw;
+  for (var i = 0; i < grades.length; i++) {
+    if (grades[i] && work.indexOf(grades[i]) >= 0) { out.grade = grades[i]; work = work.split(grades[i]).join(' '); break; }
+  }
+  if (!out.grade) { var gm = work.match(/(初[一二三]|高[一二三]|[一二三四五六七八九]年级)/); if (gm) { out.grade = gm[1]; work = work.replace(gm[1], ' '); } }
+  var cm = work.match(/(\d{1,2})\s*班/) || raw.match(/(\d{1,2})\s*班/);
+  var cn = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+  if (cm) { out.cls = cm[1] + '班'; work = work.replace(cm[0], ' '); }
+  else {
+    var cm2 = work.match(/([一二三四五六七八九十]{1,3})\s*班/);
+    if (cm2) {
+      var num = cm2[1].length === 1 ? cn[cm2[1]] : (/^十(.)$/.test(cm2[1]) ? 10 + (cn[cm2[1].slice(1)] || 0) : (cn[cm2[1][0]] || 0) * 10 + (cn[cm2[1][1]] || 0));
+      out.cls = (num || cm2[1]) + '班'; work = work.replace(cm2[0], ' ');
+    }
+  }
+  if (/性别\s*[:：]?\s*男|男生|男孩|男同学/.test(raw)) out.gender = '男';
+  else if (/性别\s*[:：]?\s*女|女生|女孩|女同学/.test(raw)) out.gender = '女';
+  var stop = ['心理辅导', '心理咨询', '心理老师', '心理', '辅导', '咨询', '预约', '想约', '家长', '班主任', '老师', '学生', '同学', '孩子', '麻烦', '帮忙', '安排', '时间', '一下', '最近', '情绪', '低落', '睡眠', '不好', '转发', '微信', '收到', '信息', '想', '请', '给', '帮', '的', '了', '吗', '吧', '呢', '说', '和', '与', '要', '在', '是', '有', '他', '她', '约'];
+  stop.sort(function (a, b) { return b.length - a.length; });
+  var segs = work.split(/[^\u4e00-\u9fa5]+/);
+  for (var s = 0; s < segs.length && !out.name; s++) {
+    var cand = segs[s];
+    if (!cand) continue;
+    for (var k = 0; k < stop.length; k++) cand = cand.split(stop[k]).join('');
+    var mm = cand.match(/^[\u4e00-\u9fa5]{2,4}$/);
+    if (mm) out.name = mm[0];
+  }
+  return out;
+}
+
+function pickLevelId(v) {
+  var ls = (store.settings && store.settings.levels) || [];
+  var key = String(v == null ? '' : v).trim();
+  for (var i = 0; i < ls.length; i++) if (ls[i].id === key || ls[i].name === key) return ls[i].id;
+  return (ls[0] && ls[0].id) || 'low';
+}
+function resolveSlot(v) {
+  if (v === undefined || v === null || v === '') return null;
+  var slots = (store.settings && store.settings.slots) || [];
+  var key = String(v).trim();
+  for (var i = 0; i < slots.length; i++) if (slots[i].id === key || slots[i].name === key) return slots[i];
+  return null;
+}
+function normSource(s) { s = String(s || '').trim(); return ['manual', 'import', 'api', 'inbox', 'wechat', 'miniapp'].indexOf(s) >= 0 ? s : 'api'; }
+
+function addFromPayload(payload, sourceDefault) {
+  if (typeof payload === 'string') payload = { text: payload };
+  if (Array.isArray(payload)) payload = payload[0] && typeof payload[0] === 'object' ? payload[0] : {};
+  if (!payload || typeof payload !== 'object') return { ok: false, error: '请求内容需要是 JSON 对象或文本' };
+  var info = {
+    name: payload.name || payload.student || payload.studentName || '',
+    grade: payload.grade || '', cls: payload.cls || payload.class || payload.className || '',
+    gender: payload.gender || payload.sex || '', level: payload.level || '',
+    memo: payload.memo || payload.note || payload.remark || '',
+    fields: []
+  };
+  if (Array.isArray(payload.fields)) {
+    info.fields = payload.fields.filter(function (f) { return f && typeof f === 'object'; }).slice(0, 8).map(function (f) { return { label: String(f.label || '').slice(0, 20), value: String(f.value || '').slice(0, 120) }; });
+  }
+  var text = payload.text || payload.message || payload.content || '';
+  if (text) {
+    var parsed = parseTextInfo(text);
+    if (!info.name) info.name = parsed.name;
+    if (!info.grade) info.grade = parsed.grade;
+    if (!info.cls) info.cls = parsed.cls;
+    if (!info.gender) info.gender = parsed.gender;
+    if (!info.memo) info.memo = parsed.memo;
+  }
+  info.name = String(info.name || '').trim().slice(0, 20);
+  info.grade = String(info.grade || '').trim().slice(0, 20);
+  info.cls = String(info.cls || '').trim().slice(0, 20);
+  if (!info.name) return { ok: false, error: '没有识别到学生姓名，请在 name 字段填写，或把文字改成“七年级3班张三预约心理辅导”这样的格式' };
+  info.gender = /男/.test(String(info.gender)) ? '男' : (/女/.test(String(info.gender)) ? '女' : '');
+  info.level = pickLevelId(info.level);
+  info.memo = String(info.memo || '').trim().slice(0, 120);
+  var source = normSource(payload.source || sourceDefault);
+  var date = String(payload.date || '').trim();
+  var slot = resolveSlot(payload.slot || payload.slotId);
+  var hasTiming = !!(date || payload.slot || payload.slotId);
+  if (hasTiming && !(/^\d{4}-\d{2}-\d{2}$/.test(date) && parseYmd(date) && slot)) {
+    return { ok: false, error: '已提供 date / slot 但无法排期：date 需为 YYYY-MM-DD，slot 可为节次 id 或名称（如 第2节）；两者都不带则自动记为未定时。' };
+  }
+  var nowIso = new Date().toISOString();
+  var item, kind;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && parseYmd(date) && slot) {
+    var rule = ['once', 'weekly', 'biweekly'].indexOf(payload.repeatRule) >= 0 ? payload.repeatRule : 'once';
+    item = {
+      id: uid(), done: false, doneAt: null, createdAt: nowIso, nextId: null, prevId: null,
+      name: info.name, grade: info.grade, cls: info.cls, gender: info.gender, level: info.level,
+      date: date, slotId: slot.id, repeatRule: rule, memo: info.memo, fields: info.fields, source: source
+    };
+    store.appointments = store.appointments || [];
+    store.appointments.push(item);
+    kind = 'appointment';
+  } else {
+    item = {
+      id: uid(), name: info.name, grade: info.grade, cls: info.cls, gender: info.gender, level: info.level,
+      memo: info.memo, fields: info.fields, createdAt: nowIso, source: source
+    };
+    store.pending = store.pending || [];
+    store.pending.push(item);
+    kind = 'pending';
+  }
+  saveStore();
+  broadcast();
+  if (kind === 'pending') {
+    try { sendNotification('收到新的预约信息（未定时）', studentLabel(item) + ' 还没安排时间，点开便签安排'); } catch (e) {}
+    if (win && !win.isDestroyed()) win.webContents.send('ui:alert', { kind: 'pending', count: 1 });
+  } else {
+    try { sendNotification('收到新的预约信息', studentLabel(item) + ' · ' + date + ' ' + slot.name); } catch (e) {}
+  }
+  setTimeout(tick, 300);
+  return { ok: true, kind: kind, item: item };
+}
+
+function startApiServer() {
+  stopApiServer();
+  var a = (store.settings && store.settings.api) || {};
+  if (a.enabled === false) return;
+  var port = Math.max(1024, Math.min(65535, +a.port || 47821));
+  apiState.enabled = true; apiState.error = '';
+  var srv = http.createServer(function (req, res) {
+    function send(code, obj) {
+      var body = code === 204 ? '' : JSON.stringify(obj);
+      res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Api-Token', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' });
+      res.end(body);
+    }
+    if (req.method === 'OPTIONS') { send(204, {}); return; }
+    var u = String(req.url || '').split('?')[0].replace(/\/+$/, '') || '/';
+    if (req.method === 'GET' && (u === '/api/ping' || u === '/ping' || u === '/')) { send(200, { ok: true, app: '心理辅导预约便签', version: app.getVersion(), endpoints: ['POST /api/appointment'] }); return; }
+    if (req.method === 'POST' && (u === '/api/appointment' || u === '/api/pending' || u === '/api/import')) {
+      var chunks = [], size = 0, tooBig = false;
+      req.on('data', function (c) { size += c.length; if (size > 64 * 1024) { tooBig = true; return; } chunks.push(c); });
+      req.on('end', function () {
+        if (tooBig) { send(413, { ok: false, error: '内容过大（上限 64KB）' }); return; }
+        var raw = Buffer.concat(chunks).toString('utf8').trim();
+        var payload = {};
+        if (raw) { try { payload = JSON.parse(raw); if (typeof payload === 'string') payload = { text: payload }; } catch (e) { payload = { text: raw }; } }
+        if (!payload || typeof payload !== 'object') payload = { text: String(payload) };
+        var tok = a.token && String(a.token);
+        if (tok && String(payload.token || '') !== tok && String(req.headers['x-api-token'] || '') !== tok) { send(401, { ok: false, error: 'token 不正确' }); return; }
+        try {
+          var r = addFromPayload(payload, payload.source || 'api');
+          send(r.ok ? 200 : 400, r);
+        } catch (err) { send(500, { ok: false, error: String(err && err.message || err) }); }
+      });
+      return;
+    }
+    send(404, { ok: false, error: '接口不存在：GET /api/ping 或 POST /api/appointment' });
+  });
+  srv.on('error', function (e) {
+    apiState.running = false; apiState.port = 0;
+    apiState.error = (e && e.code === 'EADDRINUSE') ? ('端口 ' + port + ' 已被占用，请在设置里换一个端口') : String((e && e.message) || e);
+    broadcast();
+  });
+  srv.listen(port, '127.0.0.1', function () { apiState.running = true; apiState.port = port; apiState.error = ''; broadcast(); });
+  apiState.server = srv;
+}
+function stopApiServer() {
+  if (apiState.server) { try { apiState.server.close(); } catch (e) {} apiState.server = null; }
+  apiState.running = false; apiState.port = 0;
+}
+
+/* 收件箱：把 .json / .txt 丢进 userData/inbox，自动导入后移到 processed/ */
+function scanInbox() {
+  if (inboxScanning) return;
+  var dir = inboxDir();
+  var names;
+  try { ensureInbox(); names = fs.readdirSync(dir); } catch (e) { return; }
+  var files = names.filter(function (n) {
+    if (n === 'processed' || n.charAt(0) === '.') return false;
+    var full = path.join(dir, n);
+    try { return fs.statSync(full).isFile() && /\.(json|txt)$/i.test(n); } catch (e) { return false; }
+  });
+  if (!files.length) return;
+  inboxScanning = true;
+  files.forEach(function (n) {
+    var full = path.join(dir, n);
+    var content = '';
+    try { content = fs.readFileSync(full, 'utf8'); } catch (e) { return; }
+    var payload;
+    if (/\.json$/i.test(n)) { try { payload = JSON.parse(content); } catch (e) { payload = { text: content }; } }
+    else payload = { text: content };
+    var res;
+    try { res = addFromPayload(payload, 'inbox'); } catch (e) { res = { ok: false, error: String(e && e.message || e) }; }
+    var stamp = Date.now();
+    var dest = path.join(inboxDoneDir(), (res && res.ok ? 'ok-' : 'failed-') + stamp + '-' + n);
+    try {
+      fs.writeFileSync(dest + '.result.json', JSON.stringify(res, null, 2), 'utf8');
+      fs.unlinkSync(full);
+    } catch (e) { console.error('inbox move failed', e); }
+  });
+  inboxScanning = false;
+}
+var inboxWatcher = null, inboxTimer = null;
+function startInboxWatcher() {
+  ensureInbox();
+  scanInbox();
+  try {
+    if (inboxWatcher) inboxWatcher.close();
+    inboxWatcher = fs.watch(inboxDir(), function () { clearTimeout(inboxTimer); inboxTimer = setTimeout(scanInbox, 700); });
+  } catch (e) { console.error('inbox watch failed', e); }
+}
+
+/* ------------------------------------------------------------------ 锁定密码 */
+function hashPw(pw, salt) {
+  salt = salt || crypto.randomBytes(12).toString('hex');
+  var hash = crypto.scryptSync(String(pw), salt, 32).toString('hex');
+  return salt + '$' + hash;
+}
+function checkPw(pw, stored) {
+  if (!stored) return true;
+  var p = stored.split('$');
+  if (p.length !== 2) return false;
+  try {
+    var h = crypto.scryptSync(String(pw), p[0], 32).toString('hex');
+    return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(p[1], 'hex'));
+  } catch (e) { return false; }
+}
+
+/* ------------------------------------------------------------------ IPC */
+/* ------------------------------------------------------------------ 预约记录统计导出 Excel（.xlsx，自包含无第三方依赖） */
+function xlsxXmlEsc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+}
+function xlsxCol(n) {
+  var s = '';
+  while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+function xlsxSheet(rows, widths, filterRef, freeze) {
+  var xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+  if (freeze) xml += '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+  else xml += '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+  if (widths && widths.length) {
+    xml += '<cols>' + widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
+  }
+  xml += '<sheetData>';
+  rows.forEach(function (row, ri) {
+    if (!row || !row.length) return;
+    var r = ri + 1;
+    xml += '<row r="' + r + '">';
+    row.forEach(function (cell, ci) {
+      if (cell === null || cell === undefined) return;
+      var ref = xlsxCol(ci + 1) + r;
+      var style = cell.s ? ' s="' + cell.s + '"' : '';
+      var v = cell.v;
+      if (v === '' || v === null || v === undefined) { if (style) xml += '<c r="' + ref + '"' + style + '/>'; return; }
+      if (typeof v === 'number' && isFinite(v)) xml += '<c r="' + ref + '"' + style + '><v>' + v + '</v></c>';
+      else xml += '<c r="' + ref + '"' + style + ' t="inlineStr"><is><t xml:space="preserve">' + xlsxXmlEsc(v) + '</t></is></c>';
+    });
+    xml += '</row>';
+  });
+  xml += '</sheetData>';
+  if (filterRef) xml += '<autoFilter ref="' + filterRef + '"/>';
+  return xml + '</worksheet>';
+}
+var XLSX_CRC_TABLE = (function () {
+  var t = [], n, k, c;
+  for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  return t;
+})();
+function xlsxCrc32(buf) {
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < buf.length; i++) c = XLSX_CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+/* 生成标准 ZIP：本地文件头 + 中央目录 + 结束记录（数据用 deflate） */
+function xlsxZip(files) {
+  var zlib = require('zlib');
+  var now = new Date();
+  var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() >> 1) & 31);
+  var dosDate = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+  var parts = [], central = [], offset = 0;
+  files.forEach(function (f) {
+    var name = Buffer.from(f.name, 'utf8');
+    var raw = Buffer.isBuffer(f.data) ? f.data : Buffer.from(String(f.data), 'utf8');
+    var comp = zlib.deflateRawSync(raw);
+    var crc = xlsxCrc32(raw);
+    var lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt16LE(dosTime, 10); lh.writeUInt16LE(dosDate, 12);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(raw.length, 22);
+    lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28);
+    parts.push(lh, name, comp);
+    var ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0, 8);
+    ch.writeUInt16LE(8, 10); ch.writeUInt16LE(dosTime, 12); ch.writeUInt16LE(dosDate, 14);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(raw.length, 24);
+    ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(0x20, 38); ch.writeUInt32LE(offset, 42);
+    central.push(ch, name);
+    offset += lh.length + name.length + comp.length;
+  });
+  var cdSize = central.reduce(function (n, b) { return n + b.length; }, 0);
+  var end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cdSize, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat(parts.concat(central, [end]));
+}
+/* ------------------------------------------------------------------ 辅导记录卡（Word .docx，按学校模板回填） */
+/* 读取 zip（docx/xlsx 本质是 zip）：返回 [{name, data}]，保持原顺序 */
+function xlsxUnzip(buf) {
+  var zlib = require('zlib');
+  if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error('不是有效的 docx 文件');
+  var eo = -1;
+  for (var i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eo = i; break; }
+  }
+  if (eo < 0) throw new Error('不是有效的 zip / docx 文件');
+  var cnt = buf.readUInt16LE(eo + 10);
+  var off = buf.readUInt32LE(eo + 16);
+  var out = [];
+  for (var n = 0; n < cnt; n++) {
+    if (off + 46 > buf.length || buf.readUInt32LE(off) !== 0x02014b50) throw new Error('压缩包目录损坏');
+    var method = buf.readUInt16LE(off + 10);
+    var csize = buf.readUInt32LE(off + 20);
+    var nlen = buf.readUInt16LE(off + 28), elen = buf.readUInt16LE(off + 30), clen = buf.readUInt16LE(off + 32);
+    var lo = buf.readUInt32LE(off + 42);
+    var name = buf.slice(off + 46, off + 46 + nlen).toString('utf8');
+    off += 46 + nlen + elen + clen;
+    if (lo + 30 > buf.length || buf.readUInt32LE(lo) !== 0x04034b50) throw new Error('压缩包文件头损坏');
+    var ln = buf.readUInt16LE(lo + 26), le = buf.readUInt16LE(lo + 28);
+    var ds = lo + 30 + ln + le;
+    var raw = buf.slice(ds, ds + csize);
+    var data;
+    if (method === 0) data = Buffer.from(raw);
+    else if (method === 8) data = zlib.inflateRawSync(raw);
+    else throw new Error('不支持的压缩方式：' + method);
+    out.push({ name: name, data: data });
+  }
+  return out;
+}
+function docxEsc(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function docxDecode(s) {
+  return String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+function docxCellText(cellXml) {
+  var s = '', re = /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g, m;
+  while ((m = re.exec(cellXml))) s += m[1];
+  return docxDecode(s);
+}
+/* 把单元格内容替换为 text（支持 \n 换行），保留原单元格边框/合并/对齐与字体格式 */
+function docxSetCell(cellXml, text, sz) {
+  text = text == null ? '' : String(text);
+  var szv = String(sz || 21);
+  var openM = cellXml.match(/^<w:tc(?:\s[^>]*)?>/);
+  if (!openM) return cellXml;
+  var inner = cellXml.slice(openM[0].length, cellXml.length - '</w:tc>'.length);
+  var tcPr = '';
+  var tm = inner.match(/^\s*<w:tcPr>[\s\S]*?<\/w:tcPr>/);
+  if (tm) { tcPr = tm[0]; inner = inner.slice(tm[0].length); }
+  var pPr = '', rPr = '';
+  var pm = inner.match(/<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/);
+  if (pm) {
+    var pp = pm[0].match(/<w:pPr>[\s\S]*?<\/w:pPr>/); if (pp) pPr = pp[0];
+    var rm = pm[0].match(/<w:r(?:\s[^>]*)?>[\s\S]*?<\/w:r>/);
+    if (rm) { var rp = rm[0].match(/<w:rPr>[\s\S]*?<\/w:rPr>/); if (rp) rPr = rp[0]; }
+  }
+  /* 模板的行距是 2 倍（留手写空间），电脑打字回填时收紧为 1.15 倍、字号小四→五号，避免一两段话就挤到第二页 */
+  if (pPr) {
+    if (/<w:spacing\s[^>]*\/>/.test(pPr)) pPr = pPr.replace(/<w:spacing\s[^>]*\/>/, '<w:spacing w:line="280" w:lineRule="auto"/>');
+    else pPr = pPr.replace('</w:pPr>', '<w:spacing w:line="280" w:lineRule="auto"/></w:pPr>');
+  } else pPr = '<w:pPr><w:spacing w:line="280" w:lineRule="auto"/></w:pPr>';
+  if (!rPr) rPr = '<w:rPr><w:rFonts w:ascii="宋体" w:hAnsi="宋体" w:eastAsia="宋体"/><w:sz w:val="' + szv + '"/><w:szCs w:val="' + szv + '"/></w:rPr>';
+  else {
+    if (/<w:sz\s+w:val="\d+"\s*\/>/.test(rPr)) rPr = rPr.replace(/<w:sz\s+w:val="\d+"\s*\/>/g, '<w:sz w:val="' + szv + '"/>');
+    else rPr = rPr.replace('</w:rPr>', '<w:sz w:val="' + szv + '"/></w:rPr>');
+    if (/<w:szCs\s+w:val="\d+"\s*\/>/.test(rPr)) rPr = rPr.replace(/<w:szCs\s+w:val="\d+"\s*\/>/g, '<w:szCs w:val="' + szv + '"/>');
+    else rPr = rPr.replace('</w:rPr>', '<w:szCs w:val="' + szv + '"/></w:rPr>');
+  }
+  var run = '';
+  if (text !== '') {
+    text.replace(/\r\n?/g, '\n').split('\n').forEach(function (line, i) {
+      if (i) run += '<w:br/>';
+      run += '<w:t xml:space="preserve">' + docxEsc(line) + '</w:t>';
+    });
+    run = '<w:r>' + rPr + run + '</w:r>';
+  }
+  return openM[0] + tcPr + '<w:p>' + pPr + run + '</w:p></w:tc>';
+}
+function docxMarkSelected(old) { return '√' + String(old || ''); }
+function docxMarkOther(old, other) {
+  old = String(old || '');
+  var base = old.replace(/[:：]?\s*[_＿]+/g, '').replace(/[:：]\s*$/, '');
+  if (other === undefined || other === null || other === '') return '√' + base;
+  return '√' + base + '：' + String(other);
+}
+function recordOptionRows(rows, rowIdx, cells, opts, selectedIds, otherText, otherId) {
+  rows[rowIdx] = rows[rowIdx] || {};
+  opts.forEach(function (o, i) {
+    var on = selectedIds.indexOf(o.id) >= 0;
+    var ci = cells[i];
+    if (!on) return;
+    if (o.id === otherId) rows[rowIdx][ci] = function (old) { return docxMarkOther(old, otherText); };
+    else rows[rowIdx][ci] = function (old) { return docxMarkSelected(old); };
+  });
+}
+/* 按学校模板（assets/templates/record-first.docx / record-follow.docx）生成回填好的 Word */
+function fillRecordDocx(rec) {
+  var isFollow = rec.type === 'follow';
+  var tpl = isFollow ? 'record-follow.docx' : 'record-first.docx';
+  var tplPath = path.join(__dirname, 'assets', 'templates', tpl);
+  var files = xlsxUnzip(fs.readFileSync(tplPath));
+  var docEntry = null;
+  files.forEach(function (f) { if (f.name === 'word/document.xml') docEntry = f; });
+  if (!docEntry) throw new Error('模板缺少 word/document.xml');
+  var xml = docEntry.data.toString('utf8');
+  var dp = String(rec.date || '').split('-');
+  var Y = dp[0] || '', M = dp[1] ? String(+dp[1]) : '', D = dp[2] ? String(+dp[2]) : '';
+  var sdp = String(rec.signDate || '').split('-');
+  var SY = sdp[0] || '', SM = sdp[1] ? String(+sdp[1]) : '', SD = sdp[2] ? String(+sdp[2]) : '';
+  function tpart(t, i) { var p = String(t || '').split(':'); return p[i] || ''; }
+  var rows = {};
+  var name = rec.studentName || '', gender = rec.gender || '', age = rec.age || '', cls = rec.cls || '';
+  var headTeacher = rec.headTeacher || '', health = rec.health || '', counselor = rec.counselor || '', duration = rec.duration || '';
+  var sessionNo = rec.sessionNo || 1;
+  var identity = (function () { var a = [rec.identity || 'student']; return a; })();
+  var method = [rec.method || 'face'];
+  var help = Array.isArray(rec.helpSource) ? rec.helpSource.slice() : [];
+  var problems = Array.isArray(rec.problemTypes) ? rec.problemTypes.slice() : [];
+  var identityOpts = [{ id: 'student' }, { id: 'teacher' }, { id: 'parent' }, { id: 'other' }];
+  var methodOpts = [{ id: 'face' }, { id: 'phone' }, { id: 'online' }, { id: 'other' }];
+  var helpOpts = [{ id: 'active' }, { id: 'teacher' }, { id: 'classmate' }, { id: 'parent' }, { id: 'other' }];
+  var problemOpts = [{ id: 'academic' }, { id: 'adolescent' }, { id: 'emotion' }, { id: 'interpersonal' }, { id: 'adaptation' }, { id: 'family' }, { id: 'behavior' }, { id: 'crisis' }, { id: 'sleep' }, { id: 'career' }, { id: 'personality' }, { id: 'teacherStudent' }, { id: 'anxiety' }, { id: 'depression' }, { id: 'other' }];
+  var severityOpts = [{ id: 'general' }, { id: 'serious' }, { id: 'neurosis' }, { id: 'mental' }];
+  var situationOpts = [{ id: 'normal' }, { id: 'disorder' }, { id: 'urgent' }, { id: 'danger' }];
+  var adviceOpts = [{ id: 'end' }, { id: 'continue' }, { id: 'observe' }, { id: 'refer' }];
+
+  rows[1] = { 1: name, 3: gender, 5: age, 7: cls };
+  rows[2] = { 1: headTeacher, 3: health, 5: counselor, 7: duration };
+  rows[3] = { 1: '第 ' + sessionNo + ' 次' };
+  recordOptionRows(rows, 3, [3, 4, 5, 6], identityOpts, identity, rec.identityOther, 'other');
+  recordOptionRows(rows, 4, [1, 2, 3, 4], methodOpts, method, rec.methodOther, 'other');
+
+  if (!isFollow) {
+    rows[0] = { 0: Y, 2: M, 4: D };
+    var slotName = String(rec.slotName || '').trim();
+    if (/^第\s*[0-9一二三四五六七八九十]+\s*节$/.test(slotName)) slotName = slotName.replace(/^第\s*|\s*节$/g, '');
+    rows[0][6] = slotName;
+    rows[4][6] = rec.phone || '';
+    rows[5] = { 1: rec.chiefComplaint || '' };
+    rows[6] = { 1: rec.priorAssessment || '' };
+    rows[7] = { 1: rec.assessment || '' };
+    rows[8] = { 1: rec.selfNarrative || '' };
+    rows[9] = { 1: rec.analysis || '' };
+    rows[10] = { 1: rec.process || '' };
+    rows[11] = { 1: rec.effect || '' };
+    recordOptionRows(rows, 12, [1, 2, 3, 4, 5], helpOpts, help, rec.helpOther, 'other');
+    recordOptionRows(rows, 13, [1, 2, 3, 4, 5], problemOpts.slice(0, 5), problems, rec.problemOther, 'other');
+    recordOptionRows(rows, 14, [1, 2, 3, 4, 5], problemOpts.slice(5, 10), problems, rec.problemOther, 'other');
+    recordOptionRows(rows, 15, [1, 2, 3, 4], problemOpts.slice(10, 14), problems, rec.problemOther, 'other');
+    rows[15][5] = function (old) {
+      if (problems.indexOf('other') < 0) return old;
+      var base = String(old || '').replace(/^\s*\d+\s*[.、:：]\s*/, '').replace(/[:：]?\s*[_＿]+/g, '').replace(/[:：]\s*$/, '');
+      return '√' + base + (rec.problemOther ? '：' + rec.problemOther : '');
+    };
+    rows[15][5].small = true;
+    recordOptionRows(rows, 16, [1, 2, 3, 4], severityOpts, [rec.severity || ''], '', '');
+    recordOptionRows(rows, 17, [1, 2, 3, 4], situationOpts, [rec.situation || ''], '', '');
+    recordOptionRows(rows, 18, [1, 2, 3, 4], adviceOpts, [rec.advice || ''], '', '');
+    rows[19] = { 4: rec.signature || '' };
+    rows[20] = { 3: SY, 5: SM, 7: SD };
+  } else {
+    rows[0] = { 0: Y, 2: M, 4: D, 6: tpart(rec.start, 0), 8: tpart(rec.start, 1), 10: tpart(rec.end, 0), 12: tpart(rec.end, 1) };
+    rows[4][6] = rec.memo || '';
+    rows[5] = { 1: rec.selfNarrative || '' };
+    rows[6] = { 1: rec.analysis || '' };
+    rows[7] = { 1: rec.process || '' };
+    rows[8] = { 1: rec.effect || '' };
+    rows[9] = { 1: rec.homework || '' };
+    rows[10] = { 1: rec.nextPlan || '' };
+    recordOptionRows(rows, 11, [1, 2, 3, 4], adviceOpts, [rec.advice || ''], '', '');
+    rows[12] = { 4: rec.signature || '' };
+    rows[13] = { 3: SY, 5: SM, 7: SD };
+  }
+
+  var tblM = xml.match(/<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>/);
+  if (!tblM) throw new Error('模板里找不到记录表格');
+  var ri = -1;
+  var newTbl = tblM[0].replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, function (rowXml) {
+    ri++;
+    var rm = rows[ri]; if (!rm) return rowXml;
+    var ci = -1;
+    return rowXml.replace(/<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g, function (cellXml) {
+      ci++;
+      if (!Object.prototype.hasOwnProperty.call(rm, ci)) return cellXml;
+      var val = rm[ci];
+      if (typeof val === 'function') { var fv = val; val = fv(docxCellText(cellXml)); return docxSetCell(cellXml, val, fv.small ? 18 : 21); }
+      return docxSetCell(cellXml, val);
+    });
+  });
+  newTbl = newTbl.replace(/<w:trHeight\s+w:val="(\d+)"\s*\/>/g, function (all, v) {
+    v = +v;
+    return v >= 650 ? '<w:trHeight w:val="' + Math.round(v * 0.85) + '"/>' : all;
+  });
+  if (isFollow && ri < 13) throw new Error('跟进记录卡模板结构与预期不一致');
+  if (!isFollow && ri < 20) throw new Error('首次记录卡模板结构与预期不一致');
+  xml = xml.replace(tblM[0], function () { return newTbl; });
+  // 表格后的尾随空段落压到最小高度（原模板 16pt 空段落会因网格行高把整页挤出空白第 2 页）
+  xml = xml.replace(/(<\/w:tbl>\s*)<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/, function (all, head) {
+    return head + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:snapToGrid w:val="0"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  });
+  docEntry.data = Buffer.from(xml, 'utf8');
+  return xlsxZip(files);
+}
+function xlsxTime(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+}
+/* 生成预约记录 Excel：工作表1「预约记录」明细，工作表2「统计汇总」 */
+function buildAppointmentXlsx() {
+  var st = store.settings || {};
+  var levels = (st.levels && st.levels.length) ? st.levels : defaultStore().settings.levels;
+  var slots = st.slots || [];
+  function slotOf(a) { for (var i = 0; i < slots.length; i++) if (slots[i].id === a.slotId) return slots[i]; return null; }
+  function levelName(id) { for (var i = 0; i < levels.length; i++) if (levels[i].id === id) return levels[i].name; return (levels[0] && levels[0].name) || ''; }
+  function repeatCn(r) { return r === 'weekly' ? '每周' : r === 'biweekly' ? '每半月' : ''; }
+  function sourceCn(s) { return ({ manual: '手动记录', import: '微信导入', api: '外部接口', inbox: '收件箱', wechat: '微信', miniapp: '小程序' })[s] || '手动记录'; }
+  function fieldsText(a) {
+    return (a.fields || []).map(function (f) {
+      var l = String((f && f.label) || '').trim(), v = String((f && f.value) || '').trim();
+      return (l || v) ? ((l ? l + '：' : '') + v) : '';
+    }).filter(Boolean).join('；');
+  }
+  var today = ymd(new Date());
+  var appts = (store.appointments || []).slice().sort(function (a, b) {
+    var da = String(a.date || '9999-99-99'), db = String(b.date || '9999-99-99');
+    if (da !== db) return da < db ? -1 : 1;
+    var sa = (slotOf(a) || {}).start || '99:99', sb = (slotOf(b) || {}).start || '99:99';
+    return sa < sb ? -1 : sa > sb ? 1 : 0;
+  });
+  var pends = (store.pending || []).slice().sort(function (a, b) { return String(a.createdAt || '') < String(b.createdAt || '') ? -1 : 1; });
+
+  var H = function (v) { return { v: v, s: 1 }; };
+  var T = function (v) { return { v: v == null ? '' : String(v) }; };
+  var N = function (v) { return { v: Number(v) || 0 }; };
+
+  var header = ['序号', '类型', '状态', '预约日期', '星期', '节次', '时间段', '年级', '班级', '姓名', '性别', '预警级别', '完成时间', '重复跟进', '备注', '自定义栏目', '来源', '记录时间'];
+  var rows = [header.map(H)];
+  var seq = 0;
+  var total = { appt: 0, done: 0, todo: 0, overdue: 0, pending: 0 };
+  var byGrade = {}, byClass = {}, byLevel = {}, byMonth = {}, students = {};
+  function bump(map, k, stat) {
+    k = k || '未填写';
+    if (!map[k]) map[k] = { total: 0, done: 0, todo: 0, overdue: 0, pending: 0 };
+    map[k][stat]++; map[k].total++;
+  }
+  function studentKey(a) { return [a.grade || '', a.cls || '', String(a.name || '').trim()].join('|'); }
+  appts.forEach(function (a) {
+    var sl = slotOf(a), done = !!a.done;
+    var stat = done ? 'done' : (a.date && a.date < today ? 'overdue' : 'todo');
+    var statCn = done ? '已完成' : (stat === 'overdue' ? '已逾期未完成' : '待完成');
+    total.appt++; total[stat]++;
+    bump(byGrade, a.grade, stat);
+    bump(byClass, ((a.grade || '') + (a.cls || '')).trim(), stat);
+    bump(byLevel, levelName(a.level), stat);
+    if (a.date && a.date.length >= 7) bump(byMonth, a.date.slice(0, 7), stat);
+    if (String(a.name || '').trim()) students[studentKey(a)] = 1;
+    var wd = '';
+    if (a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date)) {
+      var dt = new Date(+a.date.slice(0, 4), +a.date.slice(5, 7) - 1, +a.date.slice(8, 10));
+      if (!isNaN(dt.getTime())) wd = WEEK_CN[dt.getDay()];
+    }
+    rows.push([
+      N(++seq), T('已定时'), T(statCn), T(a.date || ''), T(wd),
+      T(sl ? sl.name : '已删节次'), T(sl ? sl.start + '–' + sl.end : ''),
+      T(a.grade || ''), T(a.cls || ''), T(a.name || ''), T(a.gender || ''),
+      T(levelName(a.level)), T(done ? xlsxTime(a.doneAt) : ''), T(repeatCn(a.repeatRule)),
+      T(a.memo || ''), T(fieldsText(a)), T(sourceCn(a.source)), T(xlsxTime(a.createdAt))
+    ]);
+  });
+  pends.forEach(function (p) {
+    total.pending++;
+    bump(byGrade, p.grade, 'pending');
+    bump(byClass, ((p.grade || '') + (p.cls || '')).trim(), 'pending');
+    bump(byLevel, levelName(p.level), 'pending');
+    if (String(p.name || '').trim()) students[studentKey(p)] = 1;
+    rows.push([
+      N(++seq), T('未定时'), T('待排期'), T(''), T(''), T(''), T(''),
+      T(p.grade || ''), T(p.cls || ''), T(p.name || ''), T(p.gender || ''),
+      T(levelName(p.level)), T(''), T(''), T(p.memo || ''), T(fieldsText(p)), T(sourceCn(p.source)), T(xlsxTime(p.createdAt))
+    ]);
+  });
+  var sheet1 = xlsxSheet(rows, [5, 7, 12, 11, 6, 10, 11, 8, 7, 10, 5, 9, 16, 8, 26, 22, 9, 16], 'A1:R' + rows.length, true);
+
+  function orderKeys(map, pref) {
+    var keys = Object.keys(map), out = [];
+    (pref || []).forEach(function (k) { if (map[k]) { out.push(k); keys = keys.filter(function (x) { return x !== k; }); } });
+    keys.sort().forEach(function (k) { out.push(k); });
+    return out;
+  }
+  var sum = [];
+  sum.push([H('心理辅导预约记录统计')]);
+  sum.push([T('导出时间：' + xlsxTime(new Date().toISOString()))]);
+  sum.push([T('数据范围：这台电脑上保存的全部记录（已定时 ' + total.appt + ' 条，未定时 ' + total.pending + ' 条）。')]);
+  sum.push([]);
+  sum.push([H('一、总览')]);
+  sum.push([H('指标'), H('数量')]);
+  sum.push([T('预约总数（已定时）'), N(total.appt)]);
+  sum.push([T('已完成'), N(total.done)]);
+  sum.push([T('待完成（未到预约日期）'), N(total.todo)]);
+  sum.push([T('已逾期未完成'), N(total.overdue)]);
+  sum.push([T('未定时（待排期）'), N(total.pending)]);
+  sum.push([T('全部记录合计'), N(total.appt + total.pending)]);
+  sum.push([T('涉及学生人数（按 年级+班级+姓名 去重）'), N(Object.keys(students).length)]);
+  sum.push([]);
+  sum.push([H('二、按年级统计')]);
+  sum.push([H('年级'), H('预约数'), H('已完成'), H('待完成'), H('逾期未完成'), H('未定时')]);
+  orderKeys(byGrade, (st.options && st.options.grades) || []).forEach(function (k) {
+    var v = byGrade[k]; sum.push([T(k), N(v.total), N(v.done), N(v.todo), N(v.overdue), N(v.pending)]);
+  });
+  sum.push([]);
+  sum.push([H('三、按班级统计')]);
+  sum.push([H('年级班级'), H('预约数'), H('已完成'), H('待完成'), H('逾期未完成'), H('未定时')]);
+  orderKeys(byClass, []).forEach(function (k) {
+    var v = byClass[k]; sum.push([T(k), N(v.total), N(v.done), N(v.todo), N(v.overdue), N(v.pending)]);
+  });
+  sum.push([]);
+  sum.push([H('四、按预警级别统计')]);
+  sum.push([H('预警级别'), H('预约数'), H('已完成'), H('待完成'), H('逾期未完成'), H('未定时')]);
+  orderKeys(byLevel, levels.map(function (l) { return l.name; })).forEach(function (k) {
+    var v = byLevel[k]; sum.push([T(k), N(v.total), N(v.done), N(v.todo), N(v.overdue), N(v.pending)]);
+  });
+  sum.push([]);
+  sum.push([H('五、按月份统计（已定时的预约）')]);
+  sum.push([H('月份'), H('预约数'), H('已完成'), H('待完成'), H('逾期未完成'), H('未定时')]);
+  Object.keys(byMonth).sort().forEach(function (k) {
+    var v = byMonth[k]; sum.push([T(k), N(v.total), N(v.done), N(v.todo), N(v.overdue), N(v.pending)]);
+  });
+  var sheet2 = xlsxSheet(sum, [40, 9, 9, 9, 12, 8], null, false);
+
+  var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheets><sheet name="预约记录" sheetId="1" r:id="rId1"/><sheet name="统计汇总" sheetId="2" r:id="rId2"/></sheets></workbook>';
+  var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>';
+  var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+  var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '</Types>';
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2"><font><sz val="11"/><name val="宋体"/></font><font><b/><sz val="11"/><name val="宋体"/></font></fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF3ECE1"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+  return xlsxZip([
+    { name: '[Content_Types].xml', data: contentTypes },
+    { name: '_rels/.rels', data: rootRels },
+    { name: 'xl/workbook.xml', data: workbook },
+    { name: 'xl/_rels/workbook.xml.rels', data: wbRels },
+    { name: 'xl/styles.xml', data: styles },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet1 },
+    { name: 'xl/worksheets/sheet2.xml', data: sheet2 }
+  ]);
+}
+
+/* ------------------------------------------------------------------ 检查更新
+ * 只读取更新清单（update.json / latest.yml / GitHub·Gitee Releases 接口）比对版本号，不上传本机数据。
+ * 安装包下载到本机临时目录；清单提供 sha256 / sha512 时先校验，通过后才允许启动安装。
+ */
+function updateSnapshot() {
+  return {
+    checking: !!updateState.checking,
+    downloading: !!updateState.downloading,
+    progress: updateState.progress ? { received: updateState.progress.received || 0, total: updateState.progress.total || 0, percent: updateState.progress.percent || 0 } : null,
+    result: updateState.result ? Object.assign({}, updateState.result) : null,
+    downloaded: updateState.downloaded ? Object.assign({}, updateState.downloaded) : null
+  };
+}
+function sendUpdateState() {
+  if (win && !win.isDestroyed()) { try { win.webContents.send('update:state', updateSnapshot()); } catch (e) {} }
+}
+function validHttpUrl(s) {
+  try { var u = new URL(String(s || '')); return u.protocol === 'http:' || u.protocol === 'https:'; } catch (e) { return false; }
+}
+function resolveUrlSafe(u, base) {
+  if (!u) return '';
+  try { return new URL(String(u), base).href; } catch (e) { return ''; }
+}
+function normalizeVer(s) {
+  var m = String(s || '').trim().replace(/^v/i, '').match(/^(\d+(?:\.\d+){0,3})/);
+  return m ? m[1] : '';
+}
+/* 版本号比较：a>b 返回 1，a<b 返回 -1，相同返回 0（只比较数字段，忽略 -beta 之类后缀） */
+function cmpVer(a, b) {
+  var x = normalizeVer(a).split('.'), y = normalizeVer(b).split('.');
+  var n = Math.max(x.length, y.length, 1);
+  for (var i = 0; i < n; i++) {
+    var xi = parseInt(x[i] || '0', 10) || 0, yi = parseInt(y[i] || '0', 10) || 0;
+    if (xi > yi) return 1;
+    if (xi < yi) return -1;
+  }
+  return 0;
+}
+function notesText(v) {
+  if (v == null) return '';
+  if (Array.isArray(v)) {
+    return v.map(function (x) {
+      if (x == null) return '';
+      return String(typeof x === 'string' ? x : (x.note || x.text || '')).trim();
+    }).filter(Boolean).join('\n');
+  }
+  if (typeof v === 'object') { try { return JSON.stringify(v, null, 2); } catch (e) { return ''; } }
+  return String(v).trim();
+}
+function baseNameFromUrl(u, fallback) {
+  try {
+    var p = new URL(String(u || ''), 'https://x.invalid/').pathname;
+    var last = p.split('/').pop() || '';
+    try { last = decodeURIComponent(last); } catch (e) {}
+    return last || (fallback || '');
+  } catch (e) { return fallback || ''; }
+}
+/* 解析 electron-builder 生成的 latest.yml（只取顶层字段与第一个文件的 url / 哈希） */
+function parseLatestYml(txt, feedUrl) {
+  var res = { version: '', notes: '', url: '', sha256: '', sha512: '', size: 0, publishedAt: '', pageUrl: '' };
+  var lines = String(txt || '').split(/\r?\n/);
+  function clean(v) { return String(v == null ? '' : v).trim().replace(/^['"]|['"]$/g, ''); }
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    var m = line.match(/^([A-Za-z_][\w-]*)\s*:\s*(.*)$/);
+    if (m) {
+      var k = m[1], v = m[2].trim();
+      if (k === 'version') { var nv = normalizeVer(clean(v)); if (nv) res.version = nv; }
+      else if (k === 'path') { if (!res.url) res.url = clean(v); }
+      else if (k === 'url') { if (!res.url) res.url = clean(v); }
+      else if (k === 'sha512') { if (!res.sha512) res.sha512 = clean(v); }
+      else if (k === 'sha256') { res.sha256 = clean(v); }
+      else if (k === 'size') { if (!res.size) res.size = parseInt(clean(v), 10) || 0; }
+      else if (k === 'releaseDate' || k === 'release_date' || k === 'pubDate') res.publishedAt = clean(v);
+      else if (k === 'releaseNotes' || k === 'release_notes') {
+        if (v === '|' || v === '>' || v === '|-' || v === '>-') {
+          var buf = [], j = i + 1;
+          while (j < lines.length && (/^\s+\S/.test(lines[j]) || !lines[j].trim())) { buf.push(lines[j].replace(/^\s{2}/, '')); j++; }
+          res.notes = buf.join('\n').trim(); i = j - 1;
+        } else res.notes = clean(v);
+      }
+      continue;
+    }
+    var fm = line.match(/^\s*-\s*url\s*:\s*(.+)$/);
+    if (fm && !res.url) res.url = clean(fm[1]);
+    var sm = line.match(/^\s+(sha512|sha256)\s*:\s*(.+)$/);
+    if (sm) {
+      if (sm[1] === 'sha512' && !res.sha512) res.sha512 = clean(sm[2]);
+      if (sm[1] === 'sha256' && !res.sha256) res.sha256 = clean(sm[2]);
+    }
+    var pm = line.match(/^\s*-\s*path\s*:\s*(.+)$/);
+    if (pm && !res.url) res.url = clean(pm[1]);
+    var zm = line.match(/^\s+size\s*:\s*(\d+)\s*$/);
+    if (zm && !res.size) res.size = parseInt(zm[1], 10) || 0;
+  }
+  res.url = res.url ? resolveUrlSafe(res.url, feedUrl) : '';
+  return res;
+}
+/* 把各种格式的更新清单统一成 { version, notes, url, pageUrl, sha256, sha512, size, fileName, publishedAt } */
+function parseUpdateFeed(text, feedUrl) {
+  var t = String(text || '').replace(/^\uFEFF/, '').trim();
+  if (!t) throw new Error('更新清单内容是空的');
+  var out = { version: '', notes: '', url: '', pageUrl: '', sha256: '', sha512: '', fileName: '', size: 0, publishedAt: '' };
+  var obj = null;
+  if (t.charAt(0) === '{' || t.charAt(0) === '[') {
+    try { obj = JSON.parse(t); } catch (e) { throw new Error('更新清单不是有效的 JSON'); }
+    if (Array.isArray(obj)) obj = obj.length ? obj[0] : null;
+  }
+  if (obj && typeof obj === 'object') {
+    if (obj.version) {
+      /* 自定义 update.json，或 electron-builder 的 latest.json（files 数组） */
+      out.version = normalizeVer(obj.version);
+      out.notes = notesText(obj.releaseNotes !== undefined ? obj.releaseNotes : obj.notes);
+      out.publishedAt = String(obj.releaseDate || obj.pubDate || obj.publishedAt || obj.date || '');
+      var files = Array.isArray(obj.files) ? obj.files : [];
+      var f = files.filter(function (x) { return x && /\.exe(\?|$)/i.test(String(x.url || '')); })[0] || files[0] || null;
+      if (f) {
+        var fu = String(f.url || obj.path || '');
+        out.url = validHttpUrl(fu) ? fu : resolveUrlSafe(fu, feedUrl);
+        out.sha512 = String(f.sha512 || obj.sha512 || '').trim();
+        out.sha256 = String(f.sha256 || obj.sha256 || '').trim();
+        out.size = parseInt(f.size || obj.size || 0, 10) || 0;
+        out.fileName = baseNameFromUrl(fu, '');
+      } else {
+        var su = String(obj.url || obj.downloadUrl || obj.installer || obj.path || '');
+        out.url = validHttpUrl(su) ? su : resolveUrlSafe(su, feedUrl);
+        out.sha256 = String(obj.sha256 || '').trim();
+        out.sha512 = String(obj.sha512 || '').trim();
+        out.size = parseInt(obj.size || 0, 10) || 0;
+        out.fileName = baseNameFromUrl(su, '');
+      }
+      var pu = String(obj.pageUrl || obj.page || obj.releasePage || obj.downloadPage || obj.html_url || '');
+      out.pageUrl = validHttpUrl(pu) ? pu : resolveUrlSafe(pu, feedUrl);
+    } else if (obj.tag_name) {
+      /* GitHub / Gitee Releases 接口返回的最新 Release */
+      out.version = normalizeVer(obj.tag_name || obj.name);
+      out.notes = notesText(obj.body !== undefined ? obj.body : obj.description);
+      out.publishedAt = String(obj.published_at || obj.created_at || obj.release_date || '');
+      var hp = String(obj.html_url || '');
+      out.pageUrl = validHttpUrl(hp) ? hp : '';
+      var assets = Array.isArray(obj.assets) ? obj.assets : [];
+      var exe = assets.filter(function (a) { return a && /\.exe(\?|$)/i.test(String(a.browser_download_url || a.url || a.name || '')); })[0] || null;
+      if (exe) {
+        var au = String(exe.browser_download_url || exe.url || '');
+        out.url = validHttpUrl(au) ? au : '';
+        out.fileName = String(exe.name || baseNameFromUrl(au, ''));
+        out.size = parseInt(exe.size || 0, 10) || 0;
+      }
+      if (!out.url) {
+        var rel = String(obj.release_download_url || obj.zipball_url || '');
+        out.pageUrl = out.pageUrl || (validHttpUrl(rel) ? rel : '');
+      }
+    }
+  }
+  if (!out.version && /(^|\n)\s*version\s*:/.test(t)) {
+    var y = parseLatestYml(t, feedUrl);
+    out.version = y.version || out.version;
+    out.notes = y.notes || out.notes;
+    out.url = y.url || out.url;
+    out.sha256 = y.sha256 || out.sha256;
+    out.sha512 = y.sha512 || out.sha512;
+    out.size = y.size || out.size;
+    out.publishedAt = y.publishedAt || out.publishedAt;
+    out.pageUrl = y.pageUrl || out.pageUrl;
+    if (!out.fileName) out.fileName = baseNameFromUrl(out.url, '');
+  }
+  if (!out.version) throw new Error('更新清单里没有版本号（version）');
+  out.fileName = out.fileName || baseNameFromUrl(out.url, '');
+  try { out.fileName = decodeURIComponent(out.fileName || ''); } catch (e) {}
+  return out;
+}
+function notifyUpdate(result) {
+  if (!Notification.isSupported()) return;
+  try {
+    var n = new Notification({ title: '发现新版本 v' + result.latest, body: '当前 v' + result.current + '，点这里查看更新内容并下载', silent: false });
+    notifyRefs.add(n);
+    n.on('click', function () { showWindow(); if (win && !win.isDestroyed()) win.webContents.send('ui:open-settings'); });
+    n.on('close', function () { notifyRefs.delete(n); });
+    n.show();
+    setTimeout(function () { notifyRefs.delete(n); }, 120000);
+  } catch (e) { console.error('notify update failed', e); }
+}
+async function checkForUpdate(opts) {
+  opts = opts || {};
+  var u = store.settings.update || (store.settings.update = { feedUrl: '', autoCheck: true, skippedVersion: '', lastCheckAt: 0 });
+  var feedUrl = String(opts.feedUrl || u.feedUrl || '').trim();
+  var now = Date.now();
+  var cur = app.getVersion();
+  if (!validHttpUrl(feedUrl)) {
+    var bad = { ok: false, status: 'error', current: cur, feedUrl: feedUrl, checkedAt: now, msg: feedUrl ? '更新清单地址需以 http:// 或 https:// 开头' : '还没有填写更新清单地址' };
+    if (!opts.silent) { updateState.result = bad; sendUpdateState(); }
+    return bad;
+  }
+  if (updateState.checking) return { ok: false, status: 'busy', current: cur, feedUrl: feedUrl, checkedAt: now, msg: '正在检查更新，请稍候' };
+  updateState.checking = true;
+  sendUpdateState();
+  try {
+    var resp = await net.fetch(feedUrl, {
+      signal: AbortSignal.timeout(12000), cache: 'no-store',
+      headers: { 'Accept': 'application/json, application/x-yaml, text/yaml, text/plain, */*', 'Cache-Control': 'no-cache' }
+    });
+    if (!resp.ok) throw new Error('更新服务器返回 ' + resp.status + '（' + (resp.statusText || '请求失败') + '）');
+    var text = await resp.text();
+    if (text.length > 400 * 1024) throw new Error('更新清单内容过大，无法识别');
+    var feed = parseUpdateFeed(text, resp.url || feedUrl);
+    var cmp = cmpVer(feed.version, cur);
+    var result = {
+      ok: true, current: cur, latest: feed.version,
+      status: cmp > 0 ? 'newer' : (cmp === 0 ? 'latest' : 'ahead'),
+      notes: feed.notes || '', url: feed.url || '', pageUrl: feed.pageUrl || '',
+      sha256: feed.sha256 || '', sha512: feed.sha512 || '',
+      fileName: feed.fileName || '', size: feed.size || 0, publishedAt: feed.publishedAt || '',
+      feedUrl: feedUrl, checkedAt: now,
+      msg: cmp > 0 ? ('发现新版本 v' + feed.version) : (cmp === 0 ? ('当前已是最新版本 v' + cur) : ('当前版本 v' + cur + ' 比清单里的 v' + feed.version + ' 新，无需更新'))
+    };
+    result.skipped = !!(u.skippedVersion && cmpVer(u.skippedVersion, feed.version) === 0);
+    /* 已下载的安装包只对“同版本 + 同下载地址”有效；换了清单或换了新版本就清掉，避免装到旧文件 */
+    if (updateState.downloaded) {
+      var prevRes = updateState.result;
+      var sameVer = cmpVer(updateState.downloaded.version, feed.version) === 0;
+      var sameUrl = !!(prevRes && prevRes.ok && prevRes.url && result.url && prevRes.url === result.url);
+      if (!sameVer || !sameUrl) updateState.downloaded = null;
+    }
+    updateState.result = result;
+    u.lastCheckAt = now;
+    saveStore();
+    updateState.checking = false;
+    sendUpdateState();
+    if (cmp > 0 && !result.skipped && opts.silent) notifyUpdate(result);
+    return result;
+  } catch (e) {
+    var m = String(e && e.message || e || '');
+    if (/timeout|aborted|ETIMEDOUT/i.test(m)) m = '连接超时，请检查网络或更新清单地址';
+    else if (/fetch failed|net::|ERR_|ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN/i.test(m)) m = '连不上更新服务器，请检查网络后重试';
+    var er = { ok: false, status: 'error', current: cur, feedUrl: feedUrl, checkedAt: now, msg: m || '检查更新失败' };
+    if (!opts.silent || !updateState.result) updateState.result = er;
+    updateState.checking = false;
+    sendUpdateState();
+    return er;
+  }
+}
+function maybeAutoCheckUpdate() {
+  try {
+    var u = store.settings.update || {};
+    if (u.autoCheck === false) return;
+    if (!validHttpUrl(u.feedUrl)) return;
+    if (Date.now() - (+u.lastCheckAt || 0) < 24 * 3600 * 1000) return;
+    if (Date.now() - lastAutoUpdateTry < 30 * 60 * 1000) return;
+    if (updateState.checking || updateState.downloading) return;
+    lastAutoUpdateTry = Date.now();
+    checkForUpdate({ silent: true });
+  } catch (e) {}
+}
+function safeExeName(name, version) {
+  var b = String(name || '').split(/[\\/]/).pop().replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+  if (!/\.exe$/i.test(b)) b = '心理辅导预约便签_Setup_' + (version || 'new') + '.exe';
+  return b;
+}
+function downloadUpdateFile(url, dest, onProgress, depth) {
+  depth = depth || 0;
+  return new Promise(function (resolve, reject) {
+    if (depth > 5) return reject(new Error('下载地址跳转次数过多'));
+    if (!validHttpUrl(url)) return reject(new Error('下载地址无效'));
+    var mod = url.indexOf('https:') === 0 ? https : http;
+    var req = mod.get(url, { headers: { 'User-Agent': 'psych-consult-note/' + app.getVersion(), 'Accept': '*/*' } }, function (resp) {
+      var sc = resp.statusCode || 0;
+      if (sc >= 300 && sc < 400 && resp.headers.location) {
+        resp.resume();
+        var next = resolveUrlSafe(resp.headers.location, url);
+        if (!next) return reject(new Error('下载地址跳转无效'));
+        return downloadUpdateFile(next, dest, onProgress, depth + 1).then(resolve, reject);
+      }
+      if (sc !== 200) { resp.resume(); return reject(new Error('下载服务器返回 ' + sc)); }
+      var total = parseInt(resp.headers['content-length'] || '0', 10) || 0;
+      var received = 0, lastEmit = 0, ended = false;
+      var tmp = dest + '.part';
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e) {}
+      var out = fs.createWriteStream(tmp);
+      function fail(err) {
+        if (ended) return; ended = true;
+        try { out.destroy(); } catch (e) {}
+        try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch (e) {}
+        reject(err);
+      }
+      resp.on('data', function (chunk) {
+        if (ended) return;
+        received += chunk.length;
+        if (received > 600 * 1024 * 1024) { req.destroy(); return fail(new Error('安装包超过 600MB，已中止下载')); }
+        var tn = Date.now();
+        if (tn - lastEmit > 150) { lastEmit = tn; if (onProgress) onProgress({ received: received, total: total, percent: total ? Math.min(100, Math.round(received / total * 100)) : 0 }); }
+      });
+      resp.on('error', function (e) { fail(e); });
+      resp.on('aborted', function () { fail(new Error('下载连接被中断')); });
+      out.on('error', function (e) { fail(e); });
+      out.on('finish', function () {
+        if (ended) return; ended = true;
+        try {
+          if (fs.existsSync(dest)) fs.unlinkSync(dest);
+          fs.renameSync(tmp, dest);
+        } catch (e) { return reject(new Error('保存安装包失败：' + (e && e.message || e))); }
+        if (onProgress) onProgress({ received: received, total: total || received, percent: 100 });
+        resolve({ path: dest, bytes: received });
+      });
+      resp.pipe(out);
+    });
+    req.on('error', function (e) { reject(e); });
+    req.setTimeout(30000, function () { req.destroy(new Error('下载超时')); });
+  });
+}
+function hashFileHex(file, algo) {
+  return new Promise(function (resolve, reject) {
+    var h = crypto.createHash(algo);
+    var s = fs.createReadStream(file);
+    s.on('error', reject);
+    s.on('data', function (c) { h.update(c); });
+    s.on('end', function () { resolve(h.digest('hex')); });
+  });
+}
+function hashMatches(hex, expected, algo) {
+  var exp = String(expected || '').trim();
+  if (!exp) return true;
+  var hexLen = algo === 'sha512' ? 128 : 64;
+  var low = exp.toLowerCase();
+  if (low.length === hexLen && /^[0-9a-f]+$/.test(low)) return low === hex;
+  try {
+    var fromB64 = Buffer.from(exp, 'base64').toString('hex').toLowerCase();
+    if (fromB64.length === hexLen) return fromB64 === hex;
+  } catch (e) {}
+  return false;
+}
+
+function registerIpc() {
+  ipcMain.handle('state:get', function () { return publicState(true); });
+
+  ipcMain.handle('state:save', function (e, partial) {
+    if (!partial || typeof partial !== 'object') return { ok: false };
+    if (partial.appointments && Array.isArray(partial.appointments)) store.appointments = partial.appointments;
+    if (partial.pending && Array.isArray(partial.pending)) store.pending = partial.pending;
+    if (partial.records && Array.isArray(partial.records)) store.records = partial.records;
+    if (partial.settings && typeof partial.settings === 'object') {
+      var keepBounds = store.settings.bounds;
+      store.settings = deepMerge(store.settings, partial.settings);
+      if (partial.settings.bounds === undefined) store.settings.bounds = keepBounds;
+      applyPinTop();
+    }
+    saveStore();
+    broadcast();
+    setTimeout(tick, 200);
+    return { ok: true };
+  });
+
+  ipcMain.handle('theme:pick', async function () {
+    var res = await dialog.showOpenDialog(win, {
+      title: '选择背景图片', properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false };
+    try {
+      var src = res.filePaths[0];
+      var ext = path.extname(src).toLowerCase() || '.png';
+      var dir = path.join(app.getPath('userData'), 'themes');
+      fs.mkdirSync(dir, { recursive: true });
+      var dest = path.join(dir, 'custom-' + Date.now() + ext);
+      fs.copyFileSync(src, dest);
+      store.settings.theme = { id: 'custom', mode: store.settings.theme.mode || 'auto', customPath: dest };
+      saveStore(); broadcast();
+      return { ok: true, theme: getThemeInfo(), data: store };
+    } catch (e) { return { ok: false, msg: String(e && e.message || e) }; }
+  });
+
+  ipcMain.handle('theme:set', function (e, payload) {
+    payload = payload || {};
+    var t = store.settings.theme || { id: 'dusk', mode: 'auto', customPath: null };
+    if (payload.id) t.id = payload.id;
+    if (payload.mode) t.mode = payload.mode;
+    store.settings.theme = t;
+    saveStore(); broadcast();
+    return { ok: true, theme: getThemeInfo() };
+  });
+
+  ipcMain.handle('holidays:fetch', async function (e, force) { return await fetchHolidays(!!force); });
+
+  /* 外部接入配置：启用/停用、端口、口令（可选） */
+  ipcMain.handle('api:set', function (e, payload) {
+    payload = payload || {};
+    var a = Object.assign({ enabled: true, port: 47821, token: '' }, store.settings.api || {});
+    if (payload.enabled !== undefined) a.enabled = !!payload.enabled;
+    if (payload.port !== undefined) {
+      var p = parseInt(payload.port, 10);
+      if (!(p >= 1024 && p <= 65535)) return { ok: false, msg: '端口需在 1024–65535 之间' };
+      a.port = p;
+    }
+    if (payload.token !== undefined) a.token = String(payload.token || '').trim().slice(0, 64);
+    store.settings.api = a;
+    saveStore();
+    startApiServer();
+    broadcast();
+    return { ok: true, meta: apiMeta() };
+  });
+  ipcMain.handle('clipboard:read', function () { try { return clipboard.readText() || ''; } catch (e) { return ''; } });
+  ipcMain.handle('inbox:open', function () { try { ensureInbox(); require('electron').shell.openPath(inboxDir()); return { ok: true, path: inboxDir() }; } catch (e) { return { ok: false }; } });
+  ipcMain.handle('inbox:scan', function () { scanInbox(); return { ok: true }; });
+
+  ipcMain.handle('lock:setPassword', function (e, pw) {
+    if (!pw) store.settings.lock.passwordHash = '';
+    else store.settings.lock.passwordHash = hashPw(pw);
+    saveStore(); broadcast();
+    return { ok: true };
+  });
+  ipcMain.handle('lock:check', function (e, pw) {
+    return checkPw(pw, store.settings.lock.passwordHash);
+  });
+  ipcMain.handle('lock:hasPassword', function () { return !!store.settings.lock.passwordHash; });
+
+  /* 数据导出 / 导入（换电脑迁移） */
+  ipcMain.handle('data:export', async function () {
+    var d = new Date();
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes());
+    var res = await dialog.showSaveDialog(win, {
+      title: '导出数据备份',
+      defaultPath: path.join(app.getPath('documents'), '心理辅导预约便签_数据备份_' + stamp + '.json'),
+      filters: [{ name: '备份文件', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      var pack = backupPack();
+      fs.writeFileSync(res.filePath, JSON.stringify(pack), 'utf8');
+      return { ok: true, path: res.filePath, bytes: fs.statSync(res.filePath).size, appointments: store.appointments.length, pending: store.pending.length, records: (store.records || []).length };
+    } catch (e) { return { ok: false, msg: String(e && e.message || e || '写入失败') }; }
+  });
+
+  /* 导出预约记录统计表（Excel .xlsx） */
+  ipcMain.handle('data:exportExcel', async function () {
+    var d = new Date();
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes());
+    var res = await dialog.showSaveDialog(win, {
+      title: '导出预约记录统计表（Excel）',
+      defaultPath: path.join(app.getPath('documents'), '心理辅导预约便签_预约记录_' + stamp + '.xlsx'),
+      filters: [{ name: 'Excel 工作簿', extensions: ['xlsx'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    try {
+      fs.writeFileSync(res.filePath, buildAppointmentXlsx());
+      return { ok: true, path: res.filePath, appointments: (store.appointments || []).length, pending: (store.pending || []).length };
+    } catch (e) { return { ok: false, msg: String(e && e.message || e || '导出失败') }; }
+  });
+
+  /* 导出单条辅导记录卡（按学校模板回填成 Word .docx） */
+  ipcMain.handle('record:exportDocx', async function (e, id) {
+    var rec = null;
+    (store.records || []).forEach(function (r) { if (r && r.id === id) rec = r; });
+    if (!rec) return { ok: false, msg: '这条辅导记录不存在' };
+    try {
+      var buf = fillRecordDocx(rec);
+      var nm = String(rec.studentName || '学生').replace(/[\\/:*?"<>|]/g, '_').slice(0, 20);
+      var stamp = String(rec.date || ymd(new Date())).replace(/-/g, '');
+      var fileName = '心理辅导' + (rec.type === 'follow' ? '追踪记录卡_跟进_' : '个案记录卡_首次_') + nm + '_' + stamp + '.docx';
+      var outPath = '';
+      if (process.env.PCN_TEST_EXPORT_DIR) {
+        fs.mkdirSync(process.env.PCN_TEST_EXPORT_DIR, { recursive: true });
+        outPath = path.join(process.env.PCN_TEST_EXPORT_DIR, fileName);
+      } else {
+        var res = await dialog.showSaveDialog(win, {
+          title: '导出辅导记录卡（Word）',
+          defaultPath: path.join(app.getPath('documents'), fileName),
+          filters: [{ name: 'Word 文档', extensions: ['docx'] }]
+        });
+        if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+        outPath = res.filePath;
+      }
+      fs.writeFileSync(outPath, buf);
+      return { ok: true, path: outPath, bytes: buf.length, fileName: path.basename(outPath) };
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '生成 Word 失败') }; }
+  });
+
+  ipcMain.handle('data:importPick', async function () {
+    var res = await dialog.showOpenDialog(win, {
+      title: '选择备份文件',
+      properties: ['openFile'],
+      filters: [{ name: '备份文件', extensions: ['json'] }]
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, canceled: true };
+    var parsed = parseBackup(res.filePaths[0]);
+    if (!parsed.ok) { importCache = null; return parsed; }
+    importCache = { data: parsed.data, themeImage: parsed.themeImage, summary: parsed.summary };
+    return { ok: true, summary: parsed.summary, path: res.filePaths[0] };
+  });
+
+  ipcMain.handle('data:importApply', function () {
+    if (!importCache) return { ok: false, msg: '请先选择要导入的备份文件' };
+    var cache = importCache;
+    importCache = null;
+    try {
+      var nxt = cache.data;
+      if (cache.themeImage) {
+        try {
+          var extMap = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/bmp': '.bmp' };
+          var dir = path.join(app.getPath('userData'), 'themes');
+          fs.mkdirSync(dir, { recursive: true });
+          var dest = path.join(dir, 'imported-' + Date.now() + (extMap[cache.themeImage.mime] || '.png'));
+          fs.writeFileSync(dest, Buffer.from(cache.themeImage.data, 'base64'));
+          if (nxt.settings.theme) nxt.settings.theme.customPath = dest;
+        } catch (e) { console.error('restore theme image failed', e); }
+      }
+      store = deepMerge(defaultStore(), nxt);
+      seedBuiltinHolidays(store);
+      ensureNoneLevel(store);
+      // 运行时字段一律重置
+      store.settings.bounds = null;
+      if (!Array.isArray(store.appointments)) store.appointments = [];
+      if (!Array.isArray(store.pending)) store.pending = [];
+      if (!Array.isArray(store.records)) store.records = [];
+      store.settings.onboarded = true;
+      saveStore();
+      applyPinTop();
+      try { if (typeof startApiServer === 'function') startApiServer(); } catch (e) {}
+      broadcast();
+      setTimeout(tick, 200);
+      return { ok: true };
+    } catch (e) { return { ok: false, msg: String(e && e.message || e || '导入失败') }; }
+  });
+
+  ipcMain.handle('data:importCancel', function () { importCache = null; return { ok: true }; });
+
+  ipcMain.handle('app:uninstall', function () {
+    var un = uninstallerPath();
+    if (!un) return { ok: false, msg: '当前是免安装版，没有卸载程序；直接删除程序文件夹即可（数据可另行删除）' };
+    try {
+      var child = spawn(un, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      setTimeout(function () { app.isQuitting = true; app.quit(); }, 600);
+      return { ok: true };
+    } catch (err) { return { ok: false, msg: String(err && err.message || err) }; }
+  });
+  ipcMain.handle('app:openMailto', function (e, url) {
+    url = String(url || '');
+    if (url.slice(0, 7).toLowerCase() !== 'mailto:') return { ok: false };
+    try { require('electron').shell.openExternal(url); return { ok: true }; } catch (err) { return { ok: false }; }
+  });
+  ipcMain.handle('app:autolaunch', function (e, enable) {
+    try {
+      if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!enable });
+      else app.setLoginItemSettings({ openAtLogin: !!enable, path: process.execPath, args: [app.getAppPath()] });
+    } catch (err) { return { ok: false, msg: String(err && err.message || err) }; }
+    broadcast();
+    return { ok: true, autoLaunch: metaInfo().autoLaunch };
+  });
+
+  /* 检查更新：手动检查 / 下载并校验 / 启动安装包 / 打开下载页 / 忽略版本 */
+  ipcMain.handle('update:check', async function (e, opts) {
+    return await checkForUpdate({ feedUrl: opts && opts.feedUrl, silent: false });
+  });
+  ipcMain.handle('update:download', async function () {
+    var r = updateState.result;
+    if (!r || !r.ok || r.status !== 'newer') return { ok: false, msg: '当前没有可下载的新版本，请先检查更新' };
+    if (updateState.downloading) return { ok: false, msg: '正在下载中，请稍候' };
+    if (!validHttpUrl(r.url)) return { ok: false, msg: '更新清单里没有安装包下载直链，请改用浏览器打开发布页下载', usePage: true };
+    var urlPath = '';
+    try { urlPath = new URL(r.url).pathname; } catch (e) {}
+    if (!/\.exe$/i.test(urlPath) && !/\.exe$/i.test(r.fileName || '')) return { ok: false, msg: '清单里的地址不是 .exe 安装包直链，请改用浏览器下载', usePage: true };
+    var fileName = safeExeName(r.fileName || baseNameFromUrl(r.url, ''), r.latest);
+    var dir = path.join(app.getPath('temp'), 'psych-consult-note-update');
+    var dest = path.join(dir, fileName);
+    updateState.downloading = true;
+    updateState.progress = { received: 0, total: r.size || 0, percent: 0 };
+    updateState.downloaded = null;
+    sendUpdateState();
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      var lastSent = 0;
+      var got = await downloadUpdateFile(r.url, dest, function (p) {
+        updateState.progress = { received: p.received, total: p.total || r.size || 0, percent: p.percent };
+        var tn = Date.now();
+        if (tn - lastSent > 160 || p.percent >= 100) { lastSent = tn; sendUpdateState(); }
+      }, 0);
+      var verified = null;
+      if (r.sha256) {
+        var h256 = await hashFileHex(dest, 'sha256');
+        if (!hashMatches(h256, r.sha256, 'sha256')) {
+          try { fs.unlinkSync(dest); } catch (e) {}
+          throw new Error('安装包 SHA256 校验不通过：文件可能被篡改或下载不完整，已自动删除');
+        }
+        verified = 'sha256';
+      } else if (r.sha512) {
+        var h512 = await hashFileHex(dest, 'sha512');
+        if (!hashMatches(h512, r.sha512, 'sha512')) {
+          try { fs.unlinkSync(dest); } catch (e) {}
+          throw new Error('安装包 SHA512 校验不通过：文件可能被篡改或下载不完整，已自动删除');
+        }
+        verified = 'sha512';
+      }
+      updateState.downloading = false;
+      updateState.progress = null;
+      updateState.downloaded = { path: dest, fileName: path.basename(dest), bytes: got.bytes, verified: verified, version: r.latest, at: Date.now() };
+      sendUpdateState();
+      return { ok: true, path: dest, bytes: got.bytes, verified: verified };
+    } catch (err) {
+      updateState.downloading = false;
+      updateState.progress = null;
+      sendUpdateState();
+      var dm = String(err && err.message || err || '下载失败');
+      if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up/i.test(dm)) dm = '下载失败：网络连接中断，请稍后重试';
+      return { ok: false, msg: dm };
+    }
+  });
+  ipcMain.handle('update:runInstaller', function () {
+    var d = updateState.downloaded;
+    if (!d || !d.path || !fs.existsSync(d.path)) return { ok: false, msg: '安装包不存在，请重新下载' };
+    if (path.extname(d.path).toLowerCase() !== '.exe') return { ok: false, msg: '下载的文件不是安装程序，无法启动' };
+    try {
+      var child = spawn(d.path, [], { detached: true, stdio: 'ignore' });
+      child.unref();
+      setTimeout(function () { app.isQuitting = true; app.quit(); }, 1200);
+      return { ok: true };
+    } catch (err) { return { ok: false, msg: String(err && err.message || err) }; }
+  });
+  ipcMain.handle('update:openPage', function () {
+    var r = updateState.result || {};
+    var url = r.pageUrl || r.url || '';
+    if (!validHttpUrl(url)) return { ok: false, msg: '没有可打开的发布页地址' };
+    try { require('electron').shell.openExternal(url); return { ok: true }; } catch (err) { return { ok: false, msg: String(err && err.message || err) }; }
+  });
+  ipcMain.handle('update:ignore', function () {
+    var r = updateState.result;
+    if (!r || !r.ok) return { ok: false, msg: '还没有检查结果' };
+    store.settings.update = Object.assign({ feedUrl: '', autoCheck: true, skippedVersion: '', lastCheckAt: 0 }, store.settings.update || {}, { skippedVersion: r.latest });
+    updateState.result.skipped = true;
+    saveStore();
+    sendUpdateState();
+    broadcast();
+    return { ok: true, latest: r.latest };
+  });
+
+  ipcMain.on('app:resize', function (e, h) { resizeWindowHeight(h); });
+  ipcMain.on('app:collapsed', function (e, c) { c = !!c; if (winCollapsed === c) return; winCollapsed = c; applyTaskbar(); });
+  ipcMain.on('app:hide', function () { if (win) win.hide(); });
+  ipcMain.on('app:quit', function () { app.isQuitting = true; app.quit(); });
+  ipcMain.on('app:openDataFolder', function () { try { require('electron').shell.openPath(app.getPath('userData')); } catch (e) {} });
+  ipcMain.on('app:copy', function (e, text) { try { clipboard.writeText(String(text || '')); } catch (err) {} });
+  ipcMain.handle('app:show', function () { showWindow(); });
+}
+
+/* ------------------------------------------------------------------ 启动 */
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', function () { showWindow(); });
+  app.whenReady().then(function () {
+    loadStore();
+    createWindow();
+    createTray();
+    registerIpc();
+    startApiServer();
+    startInboxWatcher();
+    try {
+      powerMonitor.on('lock-screen', function () { if (win) win.webContents.send('system:lock'); });
+      powerMonitor.on('suspend', function () { if (win) win.webContents.send('system:lock'); });
+    } catch (e) {}
+    // 启动时：允许联网且还没有今年数据 → 自动获取一次
+    (async function () {
+      await new Promise(function (r) { setTimeout(r, 1500); });
+      var y = new Date().getFullYear();
+      var okAllow = store.settings.onboarded && store.settings.holidays.allow === true;
+      if (!win || win.isDestroyed()) return;
+      win.webContents.send('state:update', publicState(false));
+      if (okAllow) {
+        var need = !store.settings.holidays.years[y] || !store.settings.holidays.years[y + 1];
+        var lastAuto = store.settings.holidays.lastAutoTry || 0;
+        if (need && Date.now() - lastAuto > 6 * 3600000 && Date.now() - holidayLastAttempt > 3600000) {
+          holidayLastAttempt = Date.now();
+          store.settings.holidays.lastAutoTry = Date.now();
+          saveStore();
+          fetchHolidays(false);
+        }
+      }
+    })();
+    // 启动后自动检查更新（每天一次，仅当填写了更新清单地址且开启自动检查）；之后每 30 分钟再判断一次
+    (async function () {
+      await new Promise(function (r) { setTimeout(r, 7000); });
+      maybeAutoCheckUpdate();
+    })();
+    setInterval(maybeAutoCheckUpdate, 30 * 60 * 1000);
+    setInterval(tick, 20000);
+    setTimeout(tick, 4000);
+  });
+
+  app.on('before-quit', function () { app.isQuitting = true; stopApiServer(); try { if (inboxWatcher) inboxWatcher.close(); } catch (e) {} });
+  app.on('window-all-closed', function () { if (app.isQuitting) app.quit(); });
+}

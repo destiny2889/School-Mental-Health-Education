@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>心理辅导档案与报告平台 · 策划书（草案 v1）</title>
+<style>
+  :root{
+    --paper:#FDFAF5; --ink:#2A2119; --ink2:#5F5348; --ink3:#93877A;
+    --accent:#C97A4B; --accent-d:#A85D31; --accent-l:#F4E4D6;
+    --green:#5B9A79; --green-l:#E8F1EB; --red:#B23A2E; --red-l:#F8E5E2;
+    --blue:#5B7C9A; --blue-l:#E7EEF4;
+    --line:rgba(120,95,70,.16); --card:#FFFFFF;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:#F1EAE0;color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+    font-size:15px;line-height:1.8;-webkit-font-smoothing:antialiased}
+  .page{max-width:920px;margin:28px auto 48px;background:var(--paper);border-radius:20px;
+    padding:44px 52px 40px;box-shadow:0 18px 50px rgba(60,40,20,.14);border:1px solid rgba(255,255,255,.7)}
+  @media (max-width:720px){.page{margin:0;border-radius:0;padding:26px 18px 30px;font-size:15.5px}}
+
+  header.cover{border-bottom:2px solid var(--accent-l);padding-bottom:22px;margin-bottom:8px}
+  .kicker{display:inline-block;font-size:12px;font-weight:700;letter-spacing:1.5px;color:var(--accent-d);
+    background:var(--accent-l);padding:3px 12px;border-radius:999px}
+  h1{font-size:29px;margin:14px 0 8px;line-height:1.35;letter-spacing:.3px}
+  .sub{color:var(--ink2);font-size:15px;margin:0 0 14px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:12.5px;color:var(--ink3)}
+  .meta b{color:var(--ink2);font-weight:600}
+
+  nav.toc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 20px;margin:18px 0 6px}
+  nav.toc .t{font-size:12.5px;font-weight:700;color:var(--ink3);letter-spacing:1px;margin-bottom:6px}
+  nav.toc ol{margin:0;padding-left:20px;columns:2;column-gap:28px;font-size:13.5px}
+  @media (max-width:720px){nav.toc ol{columns:1}}
+  nav.toc a{color:var(--ink2);text-decoration:none}
+  nav.toc a:hover{color:var(--accent-d)}
+
+  h2{font-size:20px;margin:38px 0 12px;padding-left:12px;border-left:4px solid var(--accent);line-height:1.4}
+  h2 .no{color:var(--accent);margin-right:6px;font-variant-numeric:tabular-nums}
+  h3{font-size:16px;margin:20px 0 8px;color:var(--ink)}
+  p{margin:8px 0}
+  ul,ol{margin:6px 0 10px;padding-left:22px}
+  li{margin:3px 0}
+  strong{color:var(--ink)}
+  .muted{color:var(--ink3);font-size:13px}
+
+  table{width:100%;border-collapse:separate;border-spacing:0;margin:10px 0 14px;font-size:13.5px;
+    background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th{background:#F7EFE5;color:var(--ink2);font-weight:700;text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td.c,th.c{text-align:center;white-space:nowrap}
+  .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 9px;border-radius:999px;white-space:nowrap;line-height:1.7}
+  .tag.lo{background:var(--green-l);color:#2F6A4E}
+  .tag.mid{background:#FBF0DA;color:#8A5A12}
+  .tag.hi{background:var(--red-l);color:#8E2A1F}
+  .tag.b{background:var(--blue-l);color:#37566F}
+
+  .callout{border-radius:12px;padding:11px 15px;margin:12px 0;font-size:13.5px;line-height:1.75}
+  .callout.todo{background:#FBF3E4;border:1px dashed #D9B37A;color:#6B4A1C}
+  .callout.todo b{color:#8A5A12}
+  .callout.note{background:var(--blue-l);border:1px solid #C9D9E6;color:#2F4A61}
+  .callout.warn{background:var(--red-l);border:1px solid #E8C3BC;color:#7A2A20}
+  .callout.ok{background:var(--green-l);border:1px solid #C5DCCD;color:#295E45}
+
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin:14px 0 6px}
+  .flow .node{flex:1 1 150px;min-width:140px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0}
+  .flow .node b{display:block;font-size:13.5px;margin-bottom:2px}
+  .flow .node span{font-size:12px;color:var(--ink3);line-height:1.55;display:block}
+  .flow .arr{display:flex;align-items:center;justify-content:center;width:28px;color:var(--accent);font-size:18px;flex:none}
+  @media (max-width:720px){.flow .arr{width:100%;height:18px;transform:rotate(90deg)}}
+
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+  @media (max-width:720px){.cards{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 15px;border-top:4px solid var(--accent)}
+  .card.c2{border-top-color:var(--green)}
+  .card.c3{border-top-color:var(--blue)}
+  .card .cn{font-size:12px;font-weight:700;color:var(--ink3);letter-spacing:1px}
+  .card h4{margin:4px 0 6px;font-size:15.5px}
+  .card p{font-size:12.8px;color:var(--ink2);margin:4px 0;line-height:1.65}
+  .card .src{font-size:11.5px;color:var(--ink3);margin-top:8px;border-top:1px dashed var(--line);padding-top:7px}
+
+  .doc-mock{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 22px;margin:12px 0;box-shadow:0 4px 14px rgba(60,40,20,.06)}
+  .doc-mock .dh{font-size:11.5px;letter-spacing:2px;color:var(--ink3);text-align:center;margin-bottom:4px}
+  .doc-mock .dt{text-align:center;font-size:17px;font-weight:700;margin-bottom:12px}
+  .doc-mock ol{margin:0;padding-left:22px}
+  .doc-mock li{margin:5px 0}
+  .doc-mock .apx{margin-top:10px;padding-top:9px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--ink3)}
+
+  pre{background:#2E2823;color:#F1E8DC;border-radius:12px;padding:16px 18px;font-size:12.5px;line-height:1.65;overflow-x:auto;
+    font-family:"Cascadia Mono","Consolas","SFMono-Regular",monospace}
+  code{font-family:"Cascadia Mono","Consolas","SFMono-Regular",monospace;font-size:.92em;background:#F3EBDF;padding:1px 5px;border-radius:5px}
+  pre code{background:none;padding:0}
+
+  .phase{display:flex;gap:12px;margin:10px 0}
+  .phase .pn{flex:none;width:46px;height:46px;border-radius:12px;background:var(--accent-l);color:var(--accent-d);
+    font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center}
+  .phase .pb{flex:1;min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  .phase .pb b{font-size:14.5px}
+  .phase .pb p{margin:3px 0 0;font-size:13px;color:var(--ink2)}
+  .phase .pb .ok{font-size:12.5px;color:#2F6A4E;margin-top:5px}
+
+  .checklist{list-style:none;padding-left:0}
+  .checklist li{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 13px;margin:6px 0;font-size:13.5px}
+  .checklist li b{color:var(--accent-d)}
+
+  footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink3);line-height:1.8}
+
+  @media print{
+    body{background:#fff}
+    .page{box-shadow:none;margin:0;max-width:none;padding:18mm 16mm;border:0;border-radius:0}
+    h2{break-after:avoid}
+    table,.card,.callout,.phase,.doc-mock{break-inside:avoid}
+    nav.toc{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="cover">
+  <span class="kicker">策划书 · 草案</span>
+  <h1>心理辅导档案与报告平台<br>总体策划书</h1>
+  <p class="sub">从「预约提醒便签」升级为「以学生为中心、本地运行、一键生成分层报告」的心理档案平台</p>
+  <div class="meta">
+    <span><b>版本</b>　v1（草案，供审阅）</span>
+    <span><b>日期</b>　2026-12-18</span>
+    <span><b>现状基础</b>　心理辅导预约便签 v1.6.1</span>
+    <span><b>状态</b>　仅规划评估，未改动程序</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="t">目录</div>
+  <ol>
+    <li><a href="#s1">项目定位与目标</a></li>
+    <li><a href="#s2">总体蓝图</a></li>
+    <li><a href="#s3">功能模块规划</a></li>
+    <li><a href="#s4">学生「三连」统一 Word 报告</a></li>
+    <li><a href="#s5">分层报告体系</a></li>
+    <li><a href="#s6">数据模型草案</a></li>
+    <li><a href="#s7">技术架构与模块化</a></li>
+    <li><a href="#s8">实施路线与难度</a></li>
+    <li><a href="#s9">主要风险与应对</a></li>
+    <li><a href="#s10">待确认事项</a></li>
+    <li><a href="#s11">验收标准</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ 1 -->
+<h2 id="s1"><span class="no">01</span>项目定位与目标</h2>
+<p><strong>现状：</strong>v1.6.1 是一块贴在桌面右侧的便签，核心是「预约 → 提醒 → 完成」，辅以预警级别、未定时记录、节假日、数据备份、检查更新与 Excel 统计导出。数据全部保存在本机。</p>
+<p><strong>目标：</strong>在不改变「本地运行、数据不出本机」的前提下，把零散的预约记录升级为<strong>以学生为中心的长期心理档案</strong>：把辅导记录、家校沟通、心理普查、微课堂、危机干预归到同一个学生名下，并可<strong>一键生成</strong>一份统一 Word 报告（学生个人版含三大部分）以及班级、年级、全校、按性别等分层报告与趋势分析。</p>
+
+<h3>四条设计原则</h3>
+<table>
+  <tr><th style="width:150px">原则</th><th>含义</th></tr>
+  <tr><td><strong>本地优先</strong></td><td>所有学生数据只存本机，不上传、不接云端分析；联网仅限节假日、检查更新等公开信息。</td></tr>
+  <tr><td><strong>一键生成</strong></td><td>选对象（某学生 / 某班 / 某年级 / 全校）+ 选时间 + 选报告，点一次就出结果；同一份数据同时可出屏幕预览、Word、PDF、Excel。</td></tr>
+  <tr><td><strong>可回溯</strong></td><td>导入的原始文件（Word、普查表）保留来源与时间，任何汇总数字都能追到原始记录；没有记录的项标注「无记录」，不补编、不推测。</td></tr>
+  <tr><td><strong>模块化</strong></td><td>先建公共底座，之后每加一个数据源或报告，只新增自己的模块，不重写原有代码。</td></tr>
+</table>
+
+<!-- ============================================================ 2 -->
+<h2 id="s2"><span class="no">02</span>总体蓝图</h2>
+<p>整个软件可以看成一条固定管线：多种数据源汇入「学生主档」，经统一的统计口径生成「报告模型」，再输出成不同格式。</p>
+<div class="flow">
+  <div class="node"><b>数据源</b><span>预约与完成记录、学生/家长/班主任沟通、微课堂、Word 辅导记录、普查导出表、危机登记</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>学生主档</b><span>学生唯一编号 + 每学期「在哪个年级哪个班」的在册快照，所有数据按学生挂靠</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>口径与指标</b><span>量表字典、风险级别、统计口径（按学期、按群体、按性别）</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>报告模型</b><span>范围 + 时间 + 指标 + 图表 + 表格的统一中间结构</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>输出</b><span>屏幕预览 · 统一 Word · PDF · Excel；可定时自动生成</span></div>
+</div>
+<p class="muted">现有「预约提醒便签」保留为日常入口，大型页面（学生档案、台账、报告中心、普查、危机库）放进独立的「管理中心」窗口，不挤占桌面便签。</p>
+
+<!-- ============================================================ 3 -->
+<h2 id="s3"><span class="no">03</span>功能模块规划</h2>
+<table>
+  <tr><th style="width:44px" class="c">编号</th><th style="width:150px">模块</th><th>主要内容</th><th style="width:74px" class="c">优先级</th></tr>
+  <tr><td class="c">M1</td><td>预约与提醒<br><span class="muted">已有</span></td><td>现有预约、周视图、提醒、未定时、节假日、备份、更新等功能保持原样，补上「学生编号」关联。</td><td class="c"><span class="tag lo">保留</span></td></tr>
+  <tr><td class="c">M2</td><td>学生主档</td><td>每个学生一个唯一编号；姓名、年级、班级按「学期」记录（升年级、分班后可追溯）；支持别名（学籍号、不同写法）。</td><td class="c"><span class="tag hi">地基</span></td></tr>
+  <tr><td class="c">M3</td><td>沟通与辅导台账</td><td>点「已完成」后填写记录；类型含学生辅导、家长沟通、班主任沟通、微课堂等；台账按时间、类型、年级、班级筛选，可导出 Excel。</td><td class="c"><span class="tag hi">高</span></td></tr>
+  <tr><td class="c">M4</td><td>Word 文件夹联动</td><td>指定文件夹，自动读取规范模板的辅导记录 Word，抽出姓名、日期、内容；与学生匹配后归档，匹配不确定的进入「待确认」由人确认。</td><td class="c"><span class="tag mid">中</span></td></tr>
+  <tr><td class="c">M5</td><td>心理普查联动</td><td>导入普查导出表（按批次），结构化保存各量表得分与风险标记；同一学生历年结果可查、可出趋势。</td><td class="c"><span class="tag mid">中</span></td></tr>
+  <tr><td class="c">M6</td><td>危机干预库</td><td>个案登记、风险分级、干预与转介记录、跟踪与结案状态、时间线，与辅导记录和普查结果联动。</td><td class="c"><span class="tag mid">中</span></td></tr>
+  <tr><td class="c">M7</td><td>报告中心</td><td>学生「三连」统一 Word、班级/年级/全校/按性别报告；支持内置模板与上传模板（占位符）；每周、每月、每学期自动提醒或生成。</td><td class="c"><span class="tag hi">高</span></td></tr>
+  <tr><td class="c">M8</td><td>数据安全与迁移</td><td>整库加密与访问校验（可选密码）、备份导入导出覆盖全部新数据、版本升级自动迁移旧数据、敏感导出提示。</td><td class="c"><span class="tag hi">高</span></td></tr>
+</table>
+
+<!-- ============================================================ 4 -->
+<h2 id="s4"><span class="no">04</span>学生「三连」统一 Word 报告</h2>
+<p>这是你强调的核心产出：<strong>以一个学生为角度，一份统一的 Word 文档里分成三个方面</strong>，看一次就掌握这个学生的整体情况。</p>
+<div class="callout todo"><b>口径待确认：</b>你目前说明了「一份统一 Word、分三个方面」，但三个方面的具体名称和顺序尚未逐条确认。下面按你前面提到的内容（历年普查与趋势、辅导记录、微课堂等）<b>暂拟</b>为三部分，你可以直接改目录、换顺序或增删。</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="cn">第一部分</div>
+    <h4>心理普查与历年趋势</h4>
+    <p>历次普查时间、所用量表、各维度得分与风险判定；同一量表同一维度的分数变化趋势图；与同年级/同性别参考分布的对比（有数据才出）。</p>
+    <p class="src">来源：M5 普查导入 · 同量表同维度才画趋势线</p>
+  </div>
+  <div class="card c2">
+    <div class="cn">第二部分</div>
+    <h4>辅导与沟通记录</h4>
+    <p>按时间排列的个体辅导、家长沟通、班主任沟通记录：日期、类型、参与人、主题、风险级别、跟进情况；附来访频次、类型分布与问题主题分布小表。</p>
+    <p class="src">来源：M1 预约与完成记录 · M3 台账 · M4 Word 记录</p>
+  </div>
+  <div class="card c3">
+    <div class="cn">第三部分</div>
+    <h4>微课堂与综合关注</h4>
+    <p>微课堂/团体活动参与记录；危机关注状态与变化（如有）；本阶段综合小结与下一步关注建议（按规则模板生成，可导出后手改）。</p>
+    <p class="src">来源：M3 微课堂记录 · M6 危机库 · 规则化小结</p>
+  </div>
+</div>
+
+<h3>生成的 Word 文档结构（示意）</h3>
+<div class="doc-mock">
+  <div class="dh">心 理 健 康 档 案 · 学 生 报 告</div>
+  <div class="dt">××× 同学 · 2026—2027 学年 第 1 学期</div>
+  <ol>
+    <li><strong>基本信息</strong>：姓名、年级、班级（按学期）、性别、生成日期、数据截止时间。</li>
+    <li><strong>心理普查与历年趋势</strong>：结果一览表 → 分数趋势图 → 变化说明（缺失年份标注「无记录」）。</li>
+    <li><strong>辅导与沟通记录</strong>：时间线 → 类型分布 → 主题分布 → 跟进情况。</li>
+    <li><strong>微课堂与综合关注</strong>：参与记录 → 关注级别变化 → 阶段小结与关注建议。</li>
+    <li><strong>附录</strong>：数据来源（每次导入的文件名与时间）、保密提示。</li>
+  </ol>
+  <div class="apx">说明：无记录的项目写「无记录」，不做推断；所有分数趋势只在同一量表、同一维度内比较。</div>
+</div>
+
+<h3>一键生成流程</h3>
+<div class="flow">
+  <div class="node"><b>选对象</b><span>某学生 / 某班 / 某年级 / 全校（可按性别分组）</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>选时间</b><span>某学期 / 学年 / 自定义区间</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>自动取数</b><span>汇总各类记录与测评，缺失项明确标注</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>报告模型</b><span>统一中间结构（文字 + 表格 + 图表）</span></div>
+  <div class="arr">→</div>
+  <div class="node"><b>输出</b><span>统一 Word（主）/ PDF / Excel；可留档到指定文件夹</span></div>
+</div>
+
+<!-- ============================================================ 5 -->
+<h2 id="s5"><span class="no">05</span>分层报告体系</h2>
+<p>同一套取数引擎，按对象与时间两个维度出不同报告；报告范围与当前年级、班级按「学期在册」确定，跨学年对比按学期快照对齐。</p>
+<table>
+  <tr><th style="width:110px">对象</th><th>可输出的内容</th><th style="width:150px">时间维度</th></tr>
+  <tr><td><strong>学生</strong></td><td>「三连」统一 Word；个人历年普查趋势、辅导时间线、微课堂记录、关注变化。</td><td>学期 / 学年 / 全部</td></tr>
+  <tr><td><strong>班级</strong></td><td>班级人数与结构、来访率与人次、类型与主题分布、预警级别分布、普查汇总、重点学生清单（可脱敏）。</td><td>学期 / 学年</td></tr>
+  <tr><td><strong>年级</strong></td><td>各班级横向对比、年级趋势、男女生对比、重点人群分布。</td><td>学期 / 学年 / 跨年</td></tr>
+  <tr><td><strong>全校</strong></td><td>全校总览、学段对比、男女与年级分布、普查结果年级分布、危机关注汇总。</td><td>学期 / 学年 / 跨年</td></tr>
+  <tr><td><strong>按性别 / 群体</strong></td><td>男女生在来访人次、问题类型、普查维度上的差异与趋势（样本少时注明仅作描述）。</td><td>学期 / 学年 / 跨年</td></tr>
+</table>
+<div class="callout note"><b>报告类型：</b>统计表（Excel）· 分析报告（Word/PDF，文字 + 图表）· 归档表（固定格式，便于打印存档）。三类共用同一份报告模型，避免同一数字在不同格式里对不上。<br><b>自动提醒：</b>每周、每月、每学期到期时弹出提醒询问「要不要生成汇报」；或开启自动生成保存到指定文件夹（电脑关机时下次启动补做）。</div>
+
+<!-- ============================================================ 6 -->
+<h2 id="s6"><span class="no">06</span>数据模型草案</h2>
+<p>这是决定以后改起来贵不贵的部分，先列核心实体与要点（字段为草案，动手前再细化）。</p>
+<table>
+  <tr><th style="width:130px">实体</th><th>作用与关键字段</th><th>谁在用</th></tr>
+  <tr><td><strong>学生</strong></td><td><code>id</code>、姓名、性别、别名/学籍号、状态（在籍/转出）。其他所有表只存学生编号，不靠姓名做关联。</td><td>全部</td></tr>
+  <tr><td><strong>学期</strong></td><td>学年、学期（上/下）、起止日期。所有统计的时间骨架。</td><td>全部</td></tr>
+  <tr><td><strong>在册</strong></td><td><code>学生 + 学期 + 年级 + 班级</code>。解决「升年级、分班后怎么找」的问题，班级统计按学期快照分组。</td><td>M2–M7</td></tr>
+  <tr><td><strong>记录</strong></td><td><code>学生 + 类型（学生辅导/家长沟通/班主任沟通/微课堂/其他）+ 发生时间 + 形式 + 主题标签 + 内容 + 风险级别 + 跟进 + 来源（手填/Word 导入）+ 原始文件引用 + 关联预约</code>。</td><td>M3 M4 M6 M7</td></tr>
+  <tr><td><strong>量表字典</strong></td><td>量表名称、年份、适用年级、维度列表、计分方式、风险阈值。用于保证「同量表同维度才比较」。</td><td>M5 M7</td></tr>
+  <tr><td><strong>测评结果</strong></td><td>批次（导入文件、时间）+ 学生 + 量表 + 各维度得分 + 总分 + 风险判定 + 原始行数据（可回溯）。</td><td>M5 M7</td></tr>
+  <tr><td><strong>危机个案</strong></td><td>学生、开案时间、风险等级、状态（关注中/跟踪中/已结案）、干预与转介记录、关联辅导记录。</td><td>M6 M7</td></tr>
+  <tr><td><strong>报告与任务</strong></td><td>报告类型、范围、时间区间、模板、生成时间、输出文件；定时任务的周期与上次执行时间。</td><td>M7</td></tr>
+</table>
+
+<!-- ============================================================ 7 -->
+<h2 id="s7"><span class="no">07</span>技术架构与模块化</h2>
+<p>目前代码是「一个大主进程 + 一个界面文件」：主进程约 1900 行、界面逻辑约 1900 行，新加一类数据要改 8–10 处。要支撑上面的蓝图，先做一次<strong>行为不变的底座抽取</strong>，之后每个功能都是独立模块。</p>
+<pre><code>main.js / preload.js              只做启动与桥接
+src/main/
+  core/
+    store.js                       集合注册表：加载 / 保存 / 迁移 / 备份 / 导出 自动覆盖所有数据
+    ipc.js                         模块路由：每个模块自己注册接口，不再集中改大函数
+    files.js                       文件夹监听、解析、去重、待确认队列、字段映射
+    docx-xlsx.js                   Word / Excel 读写与占位符（导入、导出、报告共用）
+    scheduler.js                   定时任务（文件夹扫描、周/月/学期报告）
+    vault.js                       加密、访问校验、导出提示
+  modules/
+    appointments/                  现有预约（保留，补学生编号）
+    students/                      学生主档与学期在册
+    records/                       辅导、沟通、微课堂记录与台账
+    screening/                     普查导入与结果
+    crisis/                        危机干预库
+    reports/                       指标与报告引擎（学生三连、分层报告）
+renderer/
+  core/                            状态切片、通用弹窗 / 表单 / 导出
+  note/                            现有窄便签（基本原样保留）
+  center/                          新增「管理中心」窗口：学生档案 / 台账 / 报告中心等
+docs/                              策划与设计文档</code></pre>
+<h3>以后加功能的规则</h3>
+<ul>
+  <li>新功能 = 新建一个 <code>modules/&lt;名称&gt;/</code>（或 <code>renderer/center/&lt;视图&gt;</code>）文件夹，在注册清单登记一行。</li>
+  <li>数据结构变更只写一条迁移，不直接改旧数据读取逻辑；旧备份导入仍能升级。</li>
+  <li>新报告类型 = 在指标注册表和模板里加一项，复用统一报告模型与导出渲染器。</li>
+  <li>底座文件（存储、路由、文档读写、权限）只在阶段 A 动一次，之后不被具体功能修改。</li>
+</ul>
+<div class="callout warn"><b>诚实说明：</b>模块化做不到「完全不碰老代码」。现实目标是：核心流程不再改，只改注册清单；每个模块可单独开、关、测。另外，单机数据量到了几千名学生、多年普查后，存储会从单文件升级到更适合查询的本地数据库，只要仓库接口先定好，界面与模块不用动。</div>
+
+<!-- ============================================================ 8 -->
+<h2 id="s8"><span class="no">08</span>实施路线与难度</h2>
+<p>每个阶段都可单独停下来使用，前一阶段是后一阶段的地基；版本号为建议，不代表承诺时间。</p>
+
+<div class="phase"><div class="pn">A</div><div class="pb">
+  <b>底座抽取（行为不变）<span class="tag mid" style="margin-left:6px">中–高 · 一次性</span></b>
+  <p>拆目录、建集合注册表 + 迁移链 + 模块路由 + 文档工具箱 + 状态切片；不改任何现有功能、不改数据格式与界面。</p>
+  <p class="ok">成果：现有功能与数据 100% 照旧；以后加数据只需改注册项。</p>
+</div></div>
+<div class="phase"><div class="pn">B</div><div class="pb">
+  <b>学生主档 + 统一记录台账<span class="tag mid" style="margin-left:6px">中</span></b>
+  <p>学生档案、学期在册；「完成即填写记录」；学生 / 家长 / 班主任 / 微课堂四类记录；台账筛选与导出。</p>
+  <p class="ok">成果：打开一个学生，能看到 TA 的全部沟通与辅导时间线。</p>
+</div></div>
+<div class="phase"><div class="pn">C</div><div class="pb">
+  <b>普查导入 + 学生档案页<span class="tag hi" style="margin-left:6px">中–高</span></b>
+  <p>量表字典、批次导入、历年结果、同一量表趋势图；接入 Word 文件夹自动读取（待确认后才归档）。</p>
+  <p class="ok">成果：学生页同时看到历年普查趋势与辅导时间线。<span class="muted">（难度取决于普查导出表的实际字段，需先看样例）</span></p>
+</div></div>
+<div class="phase"><div class="pn">D</div><div class="pb">
+  <b>报告引擎 + 学生「三连」Word<span class="tag hi" style="margin-left:6px">中–高</span></b>
+  <p>指标与口径、统一报告模型；一键生成学生统一 Word（三部分），同时支持 PDF / Excel。</p>
+  <p class="ok">成果：点一个学生 → 一键出一份完整 Word 档案。</p>
+</div></div>
+<div class="phase"><div class="pn">E</div><div class="pb">
+  <b>分层报告 + 模板与周期自动<span class="tag mid" style="margin-left:6px">中–高</span></b>
+  <p>班级 / 年级 / 全校 / 按性别报告；上传模板占位符回填与内置模板；周 / 月 / 学期自动提醒或生成。</p>
+  <p class="ok">成果：选范围和时间 → 一键出报告；到点自动提醒或自动生成到指定文件夹。</p>
+</div></div>
+<div class="phase"><div class="pn">F</div><div class="pb">
+  <b>危机干预库 + 隐私加固<span class="tag mid" style="margin-left:6px">中</span></b>
+  <p>个案登记与跟踪；整库加密、访问校验、敏感导出提示与备份全部覆盖。</p>
+  <p class="ok">成果：最敏感的数据有独立保护，台账、普查、危机库全部互通。</p>
+</div></div>
+
+<!-- ============================================================ 9 -->
+<h2 id="s9"><span class="no">09</span>主要风险与应对</h2>
+<table>
+  <tr><th style="width:160px">风险 / 难点</th><th>具体表现</th><th>应对</th></tr>
+  <tr><td><strong>学生身份对不上</strong></td><td>普查表只有姓名 + 班级；升学分班、同名同姓、转入转出导致历年对不上同一个人。</td><td>建学生主档与在册快照；导入时自动匹配 + 待确认队列，绝不静默挂错人；有学籍号优先用学籍号。</td></tr>
+  <tr><td><strong>分数趋势不可比</strong></td><td>不同年级/年份可能使用不同量表或维度，硬画一条线会误导。</td><td>建立量表字典；趋势只在同量表同维度内比较；不同量表分开展示并注明。</td></tr>
+  <tr><td><strong>班级归属随时间变化</strong></td><td>直接按当前班级统计，历年班级对比会错位。</td><td>班级、年级按学期快照统计；报告注明「按 ×× 学期在册」。</td></tr>
+  <tr><td><strong>模板回填跑版</strong></td><td>任意上传的 Word 模板布局无法可靠自动识别。</td><td>内置固定模板 + 约定占位符的自定义模板；先预览再导出；不承诺任意模板全自动。</td></tr>
+  <tr><td><strong>样本少与隐私</strong></td><td>小群体统计容易被过度解读；学生档案是全软件最敏感的数据。</td><td>报告标注「仅作描述」；整库加密可选、导出提示、数据只存本机、不上传云端 AI。</td></tr>
+  <tr><td><strong>数据量增长</strong></td><td>多年、多届学生、多次普查后，单文件读写与整页刷新会变慢。</td><td>仓库接口先定好，底层可平滑换成更合适的本地存储，页面与模块不用改。</td></tr>
+</table>
+
+<!-- ============================================================ 10 -->
+<h2 id="s10"><span class="no">10</span>待确认事项</h2>
+<p class="muted">下面这些不确认，需求就只能按假设推进；尤其前四项直接决定 C、D 两个阶段的难度。</p>
+<ul class="checklist">
+  <li><b>1. 「三连」三部分</b>：暂拟为「普查与趋势 / 辅导与沟通 / 微课堂与综合关注」，三部分名称、顺序或内容是否需要调整？</li>
+  <li><b>2. 普查数据</b>：从哪个系统导出、Excel 还是 CSV、大概有哪些列（姓名、班级、量表、维度分数、判定…）？能否提供一份去敏样例？历年的量表是否变过？</li>
+  <li><b>3. 微课堂记录</b>：目前怎么记的（签到表 / Excel / Word / 纸质）？需要记录哪些字段？</li>
+  <li><b>4. 辅导记录 Word</b>：是老师已在用的学校模板吗？能否提供一份去敏样例？文件夹里的 Word 由谁放入？</li>
+  <li><b>5. 汇报模板</b>：能否提供一份现行汇报模板？数字、表格、图是固定位置还是自由排版？</li>
+  <li><b>6. 自动生成时机</b>：每周几、每月几号、学期结束日如何判定？电脑关机时下次启动补做是否可以接受？</li>
+  <li><b>7. 使用与保密</b>：这台电脑只你一人用，还是可能多人共用？是否要给档案加密、设密码（忘记密码不可恢复）？</li>
+  <li><b>8. 输出与归档</b>：以 Word 为主是否还要同时导出 PDF / Excel？生成的报告存到哪个文件夹、是否需打印格式？</li>
+</ul>
+
+<!-- ============================================================ 11 -->
+<h2 id="s11"><span class="no">11</span>验收标准（做到什么算成功）</h2>
+<ul>
+  <li>打开某学生：一页看到历年普查得分与趋势、辅导与沟通时间线、微课堂与关注变化。</li>
+  <li>点一次按钮：生成<strong>一份统一 Word</strong>，里面包含约定的三大部分，数据与屏幕一致，缺失项标注「无记录」。</li>
+  <li>选班级 / 年级 / 全校 + 学期：一键生成汇总报告，含男女生对比与趋势。</li>
+  <li>往指定文件夹放入一份 Word 辅导记录：自动识别、匹配学生、提示确认后归档；不会挂到同名的另一个学生。</li>
+  <li>到周期自动提醒或自动生成到指定文件夹；电脑关机后下次启动补做。</li>
+  <li>全部数据只在本机；备份导出导入覆盖所有新数据；旧版本数据升级不丢失。</li>
+</ul>
+
+<footer>
+  本文件为策划草案 v1，用于方案审阅与讨论；文中涉及你校普查系统、量表、模板、微课堂记录方式的描述均属「待看样例确认」，未以任何具体数据为依据。审阅后修改意见会并入下一版。
+</footer>
+
+</div>
+</body>
+</html>
