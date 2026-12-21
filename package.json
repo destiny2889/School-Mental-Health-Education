@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis --x64 && node scripts/make-update-meta.js"
+    "dist": "electron-builder --win nsis --x64 --publish never && node scripts/make-update-meta.js"
   },
   "devDependencies": {
     "electron": "45.7.0",
