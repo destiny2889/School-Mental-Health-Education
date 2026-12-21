@@ -46,7 +46,7 @@ function defaultStore() {
       /* 反馈邮箱：用于一键打开邮件客户端，可随时在设置里改 */
       feedbackEmail: '',
       /* 检查更新：更新清单地址（update.json / latest.yml / Releases 接口）、每天自动检查、忽略的版本 */
-      update: { feedUrl: '', autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
+      update: { feedUrl: 'https://api.github.com/repos/destiny2889/School-Mental-Health-Education/releases/latest', autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
       dutyDays: [1, 3, 4],
       dutyOverrides: {},
       slots: [

@@ -1,0 +1,24 @@
+name: Sync from Gitee
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pull from Gitee and push to GitHub
+        run: |
+          git remote add gitee https://gitee.com/freedom2889/School-Mental-Health-Education.git
+          git fetch gitee --force --tags
+          git push origin "refs/remotes/gitee/master:refs/heads/master" --force
+          git push origin --tags --force
