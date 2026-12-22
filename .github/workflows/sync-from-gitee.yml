@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   mirror:
@@ -22,3 +23,15 @@ jobs:
           git fetch gitee --force --tags
           git push origin "refs/remotes/gitee/master:refs/heads/master" --force
           git push origin --tags --force
+
+      - name: Trigger release for tags without a release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git fetch origin --tags --force
+          for t in $(git tag -l 'v*' | sort -V); do
+            if ! gh release view "$t" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "::notice::triggering release for $t"
+              gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref master -f tag="$t"
+            fi
+          done
