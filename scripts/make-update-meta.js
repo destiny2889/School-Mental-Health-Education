@@ -52,6 +52,7 @@ const yml = [
   ''
 ].join('\n');
 fs.writeFileSync(path.join(dist, 'latest.yml'), yml, 'utf8');
+fs.writeFileSync(path.join(dist, 'SHA256SUMS.txt'), sha256 + '  ' + exeName + '\n', 'utf8');
 
-console.log('已生成 dist/update.json 与 dist/latest.yml（v' + pkg.version + '，' + size + ' 字节）');
+console.log('已生成 dist/update.json、dist/latest.yml 与 dist/SHA256SUMS.txt（v' + pkg.version + '，' + size + ' 字节）');
 console.log('SHA256=' + sha256);

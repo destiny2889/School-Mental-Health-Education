@@ -350,7 +350,7 @@ function appFingerprint() {
       buf = (rawFs || fs).readFileSync(path.join(process.resourcesPath, 'app.asar'));
     } else {
       var parts = [];
-      ['main.js', 'preload.js', 'renderer/app.js', 'renderer/style.css', 'renderer/index.html', 'package.json'].forEach(function (f) {
+      ['main.js', 'preload.js', 'renderer/app.js', 'renderer/style.css', 'renderer/index.html', 'renderer/editor.html', 'renderer/editor.css', 'renderer/editor.js', 'package.json'].forEach(function (f) {
         try { parts.push(fs.readFileSync(path.join(__dirname, f))); } catch (e) {}
       });
       buf = Buffer.concat(parts);
@@ -413,6 +413,7 @@ function clampToWorkArea(b) {
 function pinTopEnabled() { return !(store && store.settings && store.settings.pinTop === false); }
 function showInTaskbarEnabled() { return !!(store && store.settings && store.settings.showInTaskbar === true); }
 var winCollapsed = false;   /* 渲染端同步：便签处于收起小条状态时，始终不进任务栏 */
+var recordWindowOpen = false; /* 辅导记录独立编辑窗口打开时，便签暂不置顶，避免盖住大编辑窗口 */
 function applyTaskbar() {
   if (!win || win.isDestroyed()) return;
   var show = showInTaskbarEnabled() && !winCollapsed;
@@ -421,7 +422,7 @@ function applyTaskbar() {
 /* 按设置应用「始终置顶」与「任务栏显示」两项：两者互不影响 */
 function applyPinTop() {
   if (!win || win.isDestroyed()) return;
-  var on = pinTopEnabled();
+  var on = pinTopEnabled() && !recordWindowOpen;
   try { win.setAlwaysOnTop(on, on ? 'floating' : 'normal'); } catch (e) {}
   applyTaskbar();
 }
@@ -475,6 +476,125 @@ function resizeWindowHeight(h) {
   if (ny < wa.y) ny = wa.y;
   if (cur.height === nh && cur.y === ny) return;
   win.setBounds({ x: cur.x, y: Math.round(ny), width: WIN_W, height: nh }, false);
+}
+
+/* ------------------------------------------------------------------ 辅导记录独立编辑窗口（大窗口，便于老师撰写） */
+var recordWin = null;          /* 当前打开的编辑窗口（单例） */
+var recordCtx = null;          /* { mode: 'new'|'edit', id, data } 编辑上下文 */
+var recordCloseAllow = false;  /* 允许关闭（保存/删除完成或用户确认放弃后置 true） */
+var RECORD_OPT_IDS = {
+  identity: ['student', 'teacher', 'parent', 'other'],
+  method: ['face', 'phone', 'online', 'other'],
+  help: ['active', 'teacher', 'classmate', 'parent', 'other'],
+  problems: ['academic', 'adolescent', 'emotion', 'interpersonal', 'adaptation', 'family', 'behavior', 'crisis', 'sleep', 'career', 'personality', 'teacherStudent', 'anxiety', 'depression', 'other'],
+  severity: ['general', 'serious', 'neurosis', 'mental'],
+  situation: ['normal', 'disorder', 'urgent', 'danger'],
+  advice: ['end', 'continue', 'observe', 'refer']
+};
+function pickRecOpt(group, v) { return RECORD_OPT_IDS[group].indexOf(v) >= 0 ? v : ''; }
+function pickRecOpts(group, arr) {
+  var out = [];
+  (Array.isArray(arr) ? arr : []).forEach(function (x) { if (RECORD_OPT_IDS[group].indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
+/* 校验并整理编辑窗口提交的辅导记录（类型、次数、时长、选项白名单、日期等） */
+function normalizeRecordData(src) {
+  src = src || {};
+  function s(k, max) { return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').trim().slice(0, max || 120); }
+  function tx(k, max) { return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '').slice(0, max || 5000); }
+  function ymdOk(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
+  function hmOk(v) { return /^\d{1,2}:\d{2}$/.test(v || ''); }
+  var out = {
+    type: src.type === 'follow' ? 'follow' : 'first',
+    studentName: s('studentName', 30),
+    gender: src.gender === '男' ? '男' : '女',
+    age: s('age', 10),
+    cls: s('cls', 30),
+    headTeacher: s('headTeacher', 30),
+    health: s('health', 40),
+    counselor: s('counselor', 30),
+    date: ymdOk(src.date) ? src.date : '',
+    slotName: s('slotName', 20),
+    start: hmOk(src.start) ? src.start : '',
+    end: hmOk(src.end) ? src.end : '',
+    duration: s('duration', 20),
+    sessionNo: Math.max(1, Math.min(999, parseInt(src.sessionNo, 10) || 1)),
+    identity: pickRecOpt('identity', src.identity || 'student') || 'student',
+    identityOther: s('identityOther', 60),
+    method: pickRecOpt('method', src.method || 'face') || 'face',
+    methodOther: s('methodOther', 60),
+    phone: s('phone', 40),
+    memo: s('memo', 120),
+    chiefComplaint: tx('chiefComplaint'),
+    priorAssessment: tx('priorAssessment'),
+    assessment: tx('assessment'),
+    selfNarrative: tx('selfNarrative'),
+    analysis: tx('analysis'),
+    process: tx('process', 8000),
+    effect: tx('effect'),
+    helpSource: pickRecOpts('help', src.helpSource),
+    helpOther: s('helpOther', 60),
+    problemTypes: pickRecOpts('problems', src.problemTypes),
+    problemOther: s('problemOther', 80),
+    severity: pickRecOpt('severity', src.severity || ''),
+    situation: pickRecOpt('situation', src.situation || ''),
+    advice: pickRecOpt('advice', src.advice || ''),
+    homework: tx('homework'),
+    nextPlan: tx('nextPlan'),
+    signature: s('signature', 30),
+    signDate: ymdOk(src.signDate) ? src.signDate : '',
+    sourceApptId: s('sourceApptId', 60)
+  };
+  if (!out.signDate) out.signDate = out.date;
+  if (out.type === 'follow' && !out.duration && hmOk(out.start) && hmOk(out.end)) {
+    var sm = out.start.split(':'), em = out.end.split(':');
+    var mins = ((+em[0]) * 60 + (+em[1])) - ((+sm[0]) * 60 + (+sm[1]));
+    if (mins > 0) out.duration = mins + '分钟';
+  }
+  return out;
+}
+function openRecordEditorWindow(ctx) {
+  if (recordWin && !recordWin.isDestroyed()) {
+    recordCtx = ctx;
+    recordCloseAllow = false;
+    try { recordWin.webContents.send('record:editorReload'); } catch (e) {}
+    if (recordWin.isMinimized()) recordWin.restore();
+    recordWin.show();
+    recordWin.focus();
+    return { ok: true, reused: true };
+  }
+  recordCtx = ctx;
+  recordCloseAllow = false;
+  recordWindowOpen = true;
+  var ref = (win && !win.isDestroyed()) ? win.getBounds() : null;
+  var wa = (ref && screen.getDisplayMatching(ref) || screen.getPrimaryDisplay()).workArea;
+  var w = Math.max(880, Math.min(1080, wa.width - 40));
+  var h = Math.max(640, Math.min(940, wa.height - 40));
+  var x = Math.round(wa.x + (wa.width - w) / 2);
+  var y = Math.round(wa.y + Math.max(0, (wa.height - h) / 2 - 10));
+  recordWin = new BrowserWindow({
+    x: x, y: y, width: w, height: h, minWidth: 840, minHeight: 600,
+    title: '辅导记录 · 心理辅导预约便签', show: false, resizable: true, maximizable: true, minimizable: true,
+    backgroundColor: '#F4EDE2', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false
+    }
+  });
+  try { recordWin.setMenu(null); } catch (e) {}
+  recordWin.loadFile(path.join(__dirname, 'renderer', 'editor.html'));
+  recordWin.once('ready-to-show', function () { if (!recordWin) return; try { recordWin.show(); recordWin.focus(); } catch (e) {} });
+  recordWin.on('close', function (e) {
+    if (recordCloseAllow || app.isQuitting) return;
+    e.preventDefault();
+    try { recordWin.webContents.send('record:editorAskClose'); } catch (err) {}
+  });
+  recordWin.on('closed', function () {
+    recordWin = null; recordCtx = null; recordCloseAllow = false; recordWindowOpen = false;
+    applyPinTop();
+  });
+  applyPinTop(); /* 编辑窗口打开期间便签暂不置顶 */
+  return { ok: true };
 }
 
 /* ------------------------------------------------------------------ 托盘 */
@@ -1952,6 +2072,61 @@ function registerIpc() {
       fs.writeFileSync(outPath, buf);
       return { ok: true, path: outPath, bytes: buf.length, fileName: path.basename(outPath) };
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '生成 Word 失败') }; }
+  });
+
+  /* 辅导记录：独立大窗口编辑（打开 / 读取上下文 / 保存 / 删除 / 关闭） */
+  ipcMain.handle('record:editorOpen', function (e, payload) {
+    payload = payload || {};
+    var mode = payload.mode === 'edit' ? 'edit' : 'new';
+    var id = mode === 'edit' ? String(payload.id || '') : null;
+    if (mode === 'edit') {
+      var found = null;
+      (store.records || []).forEach(function (r) { if (r && r.id === id) found = r; });
+      if (!found) return { ok: false, msg: '这条辅导记录不存在' };
+    }
+    var data = (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) ? payload.data : {};
+    return openRecordEditorWindow({ mode: mode, id: id, data: JSON.parse(JSON.stringify(data)) });
+  });
+  ipcMain.handle('record:editorInit', function () {
+    if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
+    return { ok: true, mode: recordCtx.mode, id: recordCtx.id, data: recordCtx.data };
+  });
+  ipcMain.handle('record:editorSave', function (e, payload) {
+    if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
+    var data = (payload && payload.data && typeof payload.data === 'object') ? payload.data : {};
+    var clean = normalizeRecordData(data);
+    if (!clean.studentName) return { ok: false, msg: '请填写学生姓名' };
+    if (!clean.date) return { ok: false, msg: '请选择辅导日期' };
+    if (!Array.isArray(store.records)) store.records = [];
+    var nowIso = new Date().toISOString();
+    var rec = null, editMode = recordCtx.mode === 'edit';
+    if (editMode) {
+      store.records.forEach(function (r) { if (r && r.id === recordCtx.id) rec = r; });
+      if (!rec) return { ok: false, msg: '这条辅导记录不存在（可能已被删除）' };
+      Object.assign(rec, clean, { updatedAt: nowIso });
+    } else {
+      rec = Object.assign({}, clean, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), createdAt: nowIso, updatedAt: nowIso });
+      store.records.push(rec);
+    }
+    saveStore();
+    broadcast();
+    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'save', mode: editMode ? 'edit' : 'new', id: rec.id, type: rec.type, studentName: rec.studentName }); } catch (err) {}
+    return { ok: true, id: rec.id, mode: editMode ? 'edit' : 'new', record: rec };
+  });
+  ipcMain.handle('record:editorDelete', function () {
+    if (!recordCtx || recordCtx.mode !== 'edit' || !recordCtx.id) return { ok: false, msg: '没有可删除的记录' };
+    var delId = recordCtx.id, hit = false;
+    store.records = (store.records || []).filter(function (r) { if (r && r.id === delId) { hit = true; return false; } return true; });
+    if (!hit) return { ok: false, msg: '这条辅导记录不存在（可能已被删除）' };
+    saveStore();
+    broadcast();
+    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'delete', mode: 'edit', id: delId }); } catch (err) {}
+    return { ok: true, id: delId };
+  });
+  ipcMain.handle('record:editorClose', function () {
+    recordCloseAllow = true;
+    if (recordWin && !recordWin.isDestroyed()) recordWin.close();
+    return { ok: true };
   });
 
   ipcMain.handle('data:importPick', async function () {

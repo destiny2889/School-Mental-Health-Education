@@ -34,4 +34,5 @@ jobs:
             dist/*.exe
             dist/latest.yml
             dist/update.json
+            dist/SHA256SUMS.txt
           generate_release_notes: true

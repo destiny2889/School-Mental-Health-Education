@@ -506,6 +506,8 @@
   }
 
   /* ============================================================ 辅导记录（撰写 / 列表 / 导出 Word） */
+  /* 新建 / 编辑辅导记录：优先打开独立的“辅导记录编辑窗口”（renderer/editor.html，大窗口便于撰写）；
+     若独立窗口打开失败，则退回窗口内的小表单 modal（旧逻辑保留作兜底）。 */
   function openRecordForm(mode, opts) {
     opts = opts || {};
     var data = null, id = null;
@@ -522,7 +524,21 @@
       data = defaultRecord(opts.src || {});
       if (opts.type) data.type = opts.type;
     }
-    UI.recForm = { mode: mode, id: id, data: data, backToDone: opts.backToDone || null };
+    if (window.api && api.openRecordEditor) {
+      var snap = JSON.parse(JSON.stringify(data));
+      api.openRecordEditor({ mode: mode, id: id, data: snap }).then(function (res) {
+        if (res && res.ok) return;
+        openRecordFormInline(mode, id, snap, opts.backToDone || null, (res && res.msg) || '');
+      }).catch(function () {
+        openRecordFormInline(mode, id, snap, opts.backToDone || null, '');
+      });
+      return;
+    }
+    openRecordFormInline(mode, id, data, opts.backToDone || null, '');
+  }
+  function openRecordFormInline(mode, id, data, backToDone, errMsg) {
+    if (errMsg) toast(errMsg);
+    UI.recForm = { mode: mode, id: id, data: data, backToDone: backToDone || null };
     UI.modal = { type: 'record' };
     renderOverlay();
     syncWindowSize();
@@ -720,7 +736,7 @@
     });
     var h = '';
     if (!all.length) {
-      h += '<div class="rec-empty"><div class="re-ic">' + ic('book', 26) + '</div><b>还没有辅导记录</b><p>点右上角「+ 写记录」按学校记录卡填写；<br>也可以在便签里点「已完成」时顺手填写，会自动带入学生、日期和节次。</p><button type="button" class="btn sm pri" data-act="rec-new">' + ic('plus', 12, 2.2) + ' 写第一条记录</button></div>';
+      h += '<div class="rec-empty"><div class="re-ic">' + ic('book', 26) + '</div><b>还没有辅导记录</b><p>点右上角「+ 写记录」，会打开一个单独的大窗口按学校记录卡填写；<br>也可以在便签里点「已完成」时顺手填写，会自动带入学生、日期和节次。</p><button type="button" class="btn sm pri" data-act="rec-new">' + ic('plus', 12, 2.2) + ' 写第一条记录</button></div>';
       box.innerHTML = h;
       return;
     }
@@ -1129,7 +1145,7 @@
     /* 10.8 辅导记录 */
     var recN = records().length;
     htm += '<div class="sec-t">辅导记录</div>';
-    htm += '<div class="setrow"><div class="grow1"><div class="sl">撰写与导出辅导记录卡</div><div class="sd">已保存 ' + recN + ' 条；在便签点「已完成」时可顺手填写，也可点这里。支持首次记录卡 / 追踪跟进卡，可按学校模板导出 Word。</div></div><button class="btn sm pri" data-act="open-records">打开</button></div>';
+    htm += '<div class="setrow"><div class="grow1"><div class="sl">撰写与导出辅导记录卡</div><div class="sd">已保存 ' + recN + ' 条；点“写记录”、卡片上的“编辑”或便签“已完成”里的“填写辅导记录”，会在单独的大编辑窗口里打开记录卡（可最大化），保存后自动关闭。支持首次记录卡 / 追踪跟进卡，可按学校模板导出 Word。</div></div><button class="btn sm pri" data-act="open-records">打开</button></div>';
 
     /* 11 启动与数据 */
     htm += '<div class="sec-t">启动与数据</div>';
@@ -1758,10 +1774,10 @@
       }
       case 'upd-example': {
         api.copyText(JSON.stringify({
-          version: '1.7.0',
+          version: '1.8.0',
           pubDate: '2026-12-25',
           notes: '1. 更新说明第一条\n2. 更新说明第二条',
-          url: 'https://你的域名或仓库/心理辅导预约便签_Setup_1.7.0.exe',
+          url: 'https://你的域名或仓库/心理辅导预约便签_Setup_1.8.0.exe',
           pageUrl: 'https://你的发布页',
           sha256: '安装包文件的 SHA256（64 位十六进制，可用 certutil -hashfile 安装包.exe SHA256 计算）'
         }, null, 2));
@@ -2296,8 +2312,13 @@
       S = s.data; META = s.meta || META;
       if (UI.onboard) return;
       if (UI.panel === 'settings') return;
-      if (UI.modal) return;
+      if (UI.modal) { if (UI.modal.type === 'done') renderOverlay(); return; }
       renderAll();
+    });
+    if (api.onRecordSaved) api.onRecordSaved(function (p) {
+      if (!p) return;
+      if (p.action === 'delete') toast('已删除辅导记录');
+      else toast(p.mode === 'edit' ? '已保存修改' : '已保存辅导记录');
     });
 
     api.onAlert(function (p) {
