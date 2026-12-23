@@ -69,7 +69,8 @@
     shield: '<path d="M12 3l7.5 2.8v5.4c0 4.8-3.4 7.9-7.5 9.3-4.1-1.4-7.5-4.5-7.5-9.3V5.8L12 3z"/>',
     book: '<path d="M5.5 5.5A2.5 2.5 0 018 3h11v15.5H8a2.5 2.5 0 00-2.5 2.5V5.5z"/><path d="M5.5 18.5A2.5 2.5 0 018 16h11"/><path d="M9.2 7.4h6.2M9.2 10.6h4.6"/>',
     mail: '<rect x="3.5" y="5.8" width="17" height="12.4" rx="2.4"/><path d="M4.5 7.2l7.5 5.8 7.5-5.8"/>',
-    grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>'
+    grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'
   };
   function ic(name, size, sw) {
     size = size || 15; sw = sw || 1.8;
@@ -107,13 +108,33 @@
     return allSlots().slice();
   }
   function defaultLevels() {
-    /* 并非每个学生都是预警对象：无预警（绿点）默认排在第一位 */
+    /* 并非每个学生都是预警对象：无预警（绿点）默认排在第一位；后三级名称可在设置里改 */
     return [
       { id: 'none', name: '无预警', color: '#5B9A79' },
-      { id: 'low', name: '一般', color: '#E2AC33' },
-      { id: 'mid', name: '重点', color: '#DF7735' },
-      { id: 'high', name: '特别', color: '#D2463A' }
+      { id: 'low', name: '一般预警', color: '#E2AC33' },
+      { id: 'mid', name: '重点预警', color: '#DF7735' },
+      { id: 'high', name: '特别预警', color: '#D2463A' }
     ];
+  }
+  /* 工作台入口（模块注册表默认项）；入口名称可在设置里改，老师自建模块存 settings.customModules */
+  var WB_MODULES = [
+    { id: 'apt', name: '辅导预约', dir: true },
+    { id: 'tt', name: '心育课课程表', dir: false },
+    { id: 'rec', name: '辅导记录', dir: true },
+    { id: 'home', name: '家校共育记录', dir: true },
+    { id: 'crisis', name: '危机干预记录', dir: true },
+    { id: 'follow', name: '危机学生跟进', dir: true },
+    { id: 'warn', name: '预警学生名单', dir: true },
+    { id: 'survey', name: '心理普查数据', dir: true }
+  ];
+  function navName(id) {
+    var nn = (S.settings && S.settings.navNames) || {};
+    var m = null; WB_MODULES.forEach(function (x) { if (x.id === id) m = x; });
+    return (nn[id] && String(nn[id]).trim()) || (m ? m.name : id);
+  }
+  function moduleDirs() {
+    if (!S.settings.moduleDirs || typeof S.settings.moduleDirs !== 'object') S.settings.moduleDirs = {};
+    return S.settings.moduleDirs;
   }
   function levels() {
     var lv = S.settings.levels;
@@ -190,7 +211,7 @@
       chiefComplaint: '', priorAssessment: '', assessment: '', selfNarrative: '', analysis: '', process: '', effect: '',
       helpSource: [], helpOther: '', problemTypes: [], problemOther: '',
       severity: '', situation: '', advice: '',
-      homework: '', nextPlan: '', signature: sig.name || '', signDate: today,
+      homework: '', nextPlan: '', signature: '', signDate: today,
       sourceApptId: src.apptId || '', createdAt: '', updatedAt: ''
     };
   }
@@ -409,7 +430,7 @@
     var h = '';
     var sg = sigOf();
     h += '<div class="nhd"><div><div class="ntitle">心理辅导预约</div><div class="nsub">' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' + WK[now.getDay()] + (sg.name && sg.show ? ' · ' + esc(sg.name) : '') + '</div></div>' +
-      '<div class="nicons"><button class="ib" data-act="open-records" title="辅导记录（撰写 / 查看 / 导出 Word）">' + ic('book', 15) + '</button><button class="ib" data-act="collapse" title="收起成一条">' + ic('collapse', 15) + '</button><button class="ib" data-act="open-settings" title="设置">' + ic('sliders', 15) + '</button><button class="ib" data-act="hide" title="隐藏到托盘（程序继续运行）">' + ic('x', 15) + '</button></div></div>';
+      '<div class="nicons"><button class="ib" data-act="open-workbench" title="工作台（辅导预约、辅导记录、家校共育等 8 个入口）">' + ic('grid', 15) + '</button><button class="ib" data-act="open-records" title="辅导记录（撰写 / 查看 / 导出 Word）">' + ic('book', 15) + '</button><button class="ib" data-act="collapse" title="收起成一条">' + ic('collapse', 15) + '</button><button class="ib" data-act="open-settings" title="设置">' + ic('sliders', 15) + '</button><button class="ib" data-act="hide" title="隐藏到托盘（程序继续运行）">' + ic('x', 15) + '</button></div></div>';
 
     // 未定时预约：顶部高亮提醒条（高亮度黄）
     var allPend = pendings().slice().sort(function (a, b) { return (a.createdAt || '') < (b.createdAt || '') ? -1 : 1; });
@@ -664,7 +685,8 @@
     h += stack('处理意见', chips('advice', false, 'advice', [d.advice || '']));
 
     h += '<div class="sec-t">签名</div>';
-    h += row('辅导老师签名', rfText('signature', '签名（可填姓名）', ' maxlength="20"'));
+    h += row('辅导老师签名', '<div class="sign-hint">打印后在此处签名</div>');
+    h += '<div class="sign-note">此栏留空：导出的 Word 记录卡签名处保持空白，打印后由心理老师亲笔签名。</div>';
     h += row('签名日期', '<input type="date" class="inp" data-rf="signDate" value="' + esc(d.signDate || '') + '">');
 
     var delBtn = rf.mode === 'edit' ? '<button type="button" class="btn danger sm" data-act="record-delete">删除</button>' : '';
@@ -687,6 +709,7 @@
       if (mins > 0) d.duration = mins + '分钟';
     }
     if (!d.signDate || !parseYmd(d.signDate)) d.signDate = d.date;
+    d.signature = '';
     d.helpSource = (Array.isArray(d.helpSource) ? d.helpSource : []).filter(function (x) { return REC_OPTS.help.some(function (o) { return o.id === x; }); });
     d.problemTypes = (Array.isArray(d.problemTypes) ? d.problemTypes : []).filter(function (x) { return REC_OPTS.problems.some(function (o) { return o.id === x; }); });
     var nowIso = new Date().toISOString();
@@ -1147,6 +1170,35 @@
     htm += '<div class="sec-t">辅导记录</div>';
     htm += '<div class="setrow"><div class="grow1"><div class="sl">撰写与导出辅导记录卡</div><div class="sd">已保存 ' + recN + ' 条；点“写记录”、卡片上的“编辑”或便签“已完成”里的“填写辅导记录”，会在单独的大编辑窗口里打开记录卡（可最大化），保存后自动关闭。支持首次记录卡 / 追踪跟进卡，可按学校模板导出 Word。</div></div><button class="btn sm pri" data-act="open-records">打开</button></div>';
 
+    /* 10.9 工作台与入口（改名 / 数据文件夹 / 模板库） */
+    htm += '<div class="sec-t">工作台与入口</div>';
+    htm += '<div class="setrow"><div class="grow1"><div class="sl">心理辅导工作台</div><div class="sd">在独立的大窗口里集中使用 8 个入口：辅导预约、心育课课程表、辅导记录、家校共育记录、危机干预记录、危机学生跟进、预警学生名单、心理普查数据（部分板块将分阶段接入）。</div></div><button class="btn sm pri" data-act="open-workbench">打开工作台</button></div>';
+    htm += '<div class="setrow" style="display:block"><div class="sl">入口名称</div><div class="sd" style="margin-top:2px">可以直接改入口的名字（留空恢复默认），改完立即生效</div><div class="navname-grid">';
+    WB_MODULES.forEach(function (m) {
+      htm += '<label class="navname-it"><span>' + esc(m.name) + '</span><input class="inp" data-nav-name="' + m.id + '" value="' + esc(navName(m.id)) + '" maxlength="12"></label>';
+    });
+    htm += '</div></div>';
+    htm += '<div class="setrow" style="display:block"><div class="sl">本地数据库文件夹</div><div class="sd" style="margin-top:2px">各入口的本地数据可各自指定存放文件夹（心育课课程表共用预约数据，不单独设置）；未设置时用默认数据目录。路径立即保存，对应板块开放后按此文件夹读写。</div>';
+    var dirs = moduleDirs();
+    WB_MODULES.filter(function (m) { return m.dir; }).forEach(function (m) {
+      var p = String(dirs[m.id] || '').trim();
+      htm += '<div class="dirrow"><span class="dn">' + esc(navName(m.id)) + '</span><span class="dp' + (p ? '' : ' none') + '" title="' + esc(p || '') + '">' + esc(p || '默认（本机数据目录）') + '</span>' +
+        '<button class="btn sm gho" data-act="dir-pick" data-k="' + m.id + '">选择</button>' +
+        (p ? '<button class="btn sm gho" data-act="dir-open" data-k="' + m.id + '">打开</button><button class="btn sm gho" data-act="dir-clear" data-k="' + m.id + '">清除</button>' : '') + '</div>';
+    });
+    htm += '</div>';
+    var tpls = (META.templates || []);
+    htm += '<div class="setrow" style="display:block"><div class="sl">模板库（导出空白 Word）</div><div class="sd" style="margin-top:2px">学校模板统一放在这里，点一下即可导出空白 .docx 打印使用；界面与文件名不带“附表X”前缀，以后新增模板也在这里加入。</div><div class="tpl-list">';
+    var tplGroups = {};
+    tpls.forEach(function (t) { (tplGroups[t.group] = tplGroups[t.group] || []).push(t); });
+    Object.keys(tplGroups).forEach(function (g) {
+      htm += '<div class="tpl-g">' + esc(g) + '</div>';
+      tplGroups[g].forEach(function (t) {
+        htm += '<div class="tpl-row"><span class="tn">' + esc(t.name) + '</span><button class="btn sm gho" data-act="tpl-blank" data-id="' + esc(t.id) + '">导出空白 Word</button></div>';
+      });
+    });
+    htm += '<div class="tpl-g">心理普查 / 汇报模板</div><div class="tpl-row"><span class="tn" style="color:var(--ink3)">接口已预留，待补充模板后在此加入</span><button class="btn sm gho" disabled>暂未开放</button></div></div></div>';
+
     /* 11 启动与数据 */
     htm += '<div class="sec-t">启动与数据</div>';
     var pinTop = S.settings.pinTop !== false;
@@ -1530,6 +1582,41 @@
         UI.panel = 'records'; UI.collapsed = false; UI.recSearch = ''; UI.recType = 'all';
         try { localStorage.setItem('pcn_collapsed', '0'); } catch (err) {}
         renderAll(); break;
+      }
+      case 'open-workbench': {
+        if (!api.openWorkbench) { toast('当前版本不支持工作台'); break; }
+        api.openWorkbench().then(function (r) { if (r && r.ok === false) toast(r.msg || '打不开工作台'); });
+        break;
+      }
+      case 'tpl-blank': {
+        if (!api.exportBlankTemplate) { toast('当前版本不支持导出模板'); break; }
+        toast('正在导出空白模板…');
+        api.exportBlankTemplate(id).then(function (r) {
+          if (r && r.ok) toast('已导出：' + r.fileName);
+          else if (r && r.canceled) toast('已取消');
+          else toast((r && r.msg) || '导出失败');
+        }).catch(function () { toast('导出失败'); });
+        break;
+      }
+      case 'dir-pick': {
+        if (!api.pickModuleDir) { toast('当前版本不支持设置文件夹'); break; }
+        api.pickModuleDir().then(function (r) {
+          if (!r || !r.ok) return;
+          var dm = moduleDirs(); dm[ds.k] = r.path;
+          persist({ settings: { moduleDirs: dm } });
+          renderSettings(); toast('已设置「' + navName(ds.k) + '」的数据文件夹');
+        }).catch(function () {});
+        break;
+      }
+      case 'dir-open': {
+        api.openModuleDir((moduleDirs()[ds.k] || '')).then(function (r) { if (r && r.ok === false) toast(r.msg || '打不开文件夹'); });
+        break;
+      }
+      case 'dir-clear': {
+        var dm2 = moduleDirs(); dm2[ds.k] = '';
+        persist({ settings: { moduleDirs: dm2 } });
+        renderSettings(); toast('已恢复默认数据文件夹');
+        break;
       }
       case 'rec-back': {
         UI.panel = UI.recordsFrom === 'settings' ? 'settings' : null;
@@ -2175,6 +2262,15 @@
 
   document.addEventListener('change', function (e) {
     var t = e.target; if (!t || !t.dataset) return;
+    if (t.dataset.navName) {
+      var nk = t.dataset.navName;
+      var nn = S.settings.navNames || (S.settings.navNames = {});
+      nn[nk] = String(t.value || '').trim().slice(0, 12);
+      persist({ settings: { navNames: nn } });
+      t.value = navName(nk);
+      toast(nn[nk] ? '已改名为：' + nn[nk] : '已恢复默认名称');
+      return;
+    }
     if (t.dataset.rf === 'start' || t.dataset.rf === 'end') {
       var stEl = document.querySelector('#overlayRoot [data-rf="start"]'), enEl = document.querySelector('#overlayRoot [data-rf="end"]'), duEl = document.querySelector('#overlayRoot [data-rf="duration"]');
       if (stEl && enEl && duEl && !duEl.value.trim() && /^\d{1,2}:\d{2}$/.test(stEl.value) && /^\d{1,2}:\d{2}$/.test(enEl.value)) {
@@ -2317,8 +2413,9 @@
     });
     if (api.onRecordSaved) api.onRecordSaved(function (p) {
       if (!p) return;
-      if (p.action === 'delete') toast('已删除辅导记录');
-      else toast(p.mode === 'edit' ? '已保存修改' : '已保存辅导记录');
+      var nm = p.kind === 'home' ? '家校共育记录' : p.kind === 'track' ? '跟进记录' : '辅导记录';
+      if (p.action === 'delete') toast('已删除' + nm);
+      else toast(p.mode === 'edit' ? '已保存修改' : ('已保存' + nm));
     });
 
     api.onAlert(function (p) {

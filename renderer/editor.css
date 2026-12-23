@@ -119,6 +119,14 @@ textarea.ed-inp{
 .ed-timerow .tsep{flex:none;font-size:13px;font-weight:700;color:var(--ink3)}
 .ed-sn{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:#5C4F41}
 .ed-sn .ed-inp{width:74px;flex:none;text-align:center}
+/* 签名栏：只做展示，不能在软件里输入；打印后由心理老师亲笔签名 */
+.ed-signbox{
+  width:100%;height:40px;border-radius:10px;border:1px dashed rgba(120,95,70,.34);
+  background:rgba(255,255,255,.5);padding:0 12px;display:flex;align-items:center;
+  cursor:default;-webkit-user-select:none;user-select:none;
+}
+.ed-signtext{font-size:14.5px;font-weight:600;color:#A79888;letter-spacing:.6px}
+.ed-signnote{font-size:12px;line-height:1.65;font-weight:600;color:var(--ink3);margin-top:1px}
 
 /* ---------- 选项 ---------- */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -157,3 +165,13 @@ textarea.ed-inp{
   box-shadow:0 10px 24px rgba(0,0,0,.22);animation:edin .18s ease;
 }
 @keyframes edin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- 家校共育 / 联席会议 / 心理健康跟踪表 补充 ---------- */
+.ef.rf-cond{display:none}
+.ef.rf-cond.show{display:flex}
+.ed-tip.warn{background:rgba(214,74,60,.06);border-color:rgba(214,74,60,.28);color:#9C3F33}
+.ed-subtip{font-size:12.5px;line-height:1.7;color:#8C7D6C;font-weight:600;margin:-2px 0 10px}
+.ef .hint{font-size:11.5px;line-height:1.6;font-weight:600;color:var(--ink3);margin-top:1px;display:block}
+.trk-row{display:flex;gap:10px;align-items:flex-start}
+.trk-score{width:88px;flex:none;text-align:center;font-weight:700}
+.trk-note{flex:1;min-width:0}

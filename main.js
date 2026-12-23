@@ -14,6 +14,17 @@ const APP_ID = 'cn.psych.consultnote';
 const WIN_W = 392;
 app.setAppUserModelId(APP_ID);
 
+/* 模板库：assets/templates 下随程序打包的学校模板与空白导出名（界面和文件名均不带“附表X”前缀） */
+var TEMPLATES = [
+  { id: 'record-first', file: 'record-first.docx', name: '心理辅导个案记录卡（首次）', group: '辅导记录' },
+  { id: 'record-follow', file: 'record-follow.docx', name: '心理辅导追踪记录卡（跟进）', group: '辅导记录' },
+  { id: 'family-school', file: 'family-school.docx', name: '家校共育记录卡', group: '家校共育' },
+  { id: 'joint-meeting', file: 'joint-meeting.docx', name: '联席会议记录表', group: '家校共育' },
+  { id: 'crisis-interview', file: 'crisis-interview.docx', name: '心理评估访谈记录表', group: '危机干预' },
+  { id: 'crisis-register', file: 'crisis-register.docx', name: '学生心理危机预警登记表', group: '危机干预' },
+  { id: 'crisis-follow', file: 'crisis-follow.docx', name: '预警学生心理健康跟踪表', group: '危机学生跟进' }
+];
+
 let win = null;
 let tray = null;
 let store = null;
@@ -35,6 +46,10 @@ function defaultStore() {
     pending: [],
     /* 辅导记录：首次记录卡（first）/ 追踪跟进记录卡（follow），由老师在便签里直接撰写 */
     records: [],
+    /* 家校共育记录：家校共育记录卡（family）/ 联席会议记录表（joint） */
+    homeRecords: [],
+    /* 危机学生跟进：预警学生心理健康跟踪表（track）；若改用心理辅导追踪记录卡，则存进 records（type=follow, crisisFollow=true） */
+    followRecords: [],
     settings: {
       onboarded: false,
       /* 窗口是否始终置顶（默认开启）；与是否显示在任务栏分开控制 */
@@ -44,7 +59,12 @@ function defaultStore() {
       /* 署名：显示在便签与系统通知里，仅本机保存 */
       signature: { name: '', show: true },
       /* 反馈邮箱：用于一键打开邮件客户端，可随时在设置里改 */
-      feedbackEmail: '',
+      feedbackEmail: 'trans-am-ex@foxmail.com',
+      /* 工作台入口：名称覆盖（只存改过的）与各入口的本地数据文件夹（未设置则用默认数据目录） */
+      navNames: {},
+      moduleDirs: {},
+      /* 老师自建模块（接口预留）：每项为模块注册表中的一个模块定义，结构同内置模块 */
+      customModules: [],
       /* 检查更新：更新清单地址（update.json / latest.yml / Releases 接口）、每天自动检查、忽略的版本 */
       update: { feedUrl: 'https://api.github.com/repos/destiny2889/School-Mental-Health-Education/releases/latest', autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
       dutyDays: [1, 3, 4],
@@ -79,11 +99,11 @@ function defaultStore() {
         classes: ['1班', '2班', '3班', '4班', '5班', '6班', '7班', '8班', '9班', '10班', '11班', '12班']
       },
       levels: [
-        /* 并非每个学生都是预警对象：无预警（绿点）为默认 */
+        /* 并非每个学生都是预警对象：无预警（绿点）为默认；后三级名称可在设置里改，导出 Word 随之变化 */
         { id: 'none', name: '无预警', color: '#5B9A79' },
-        { id: 'low', name: '一般', color: '#E2AC33' },
-        { id: 'mid', name: '重点', color: '#DF7735' },
-        { id: 'high', name: '特别', color: '#D2463A' }
+        { id: 'low', name: '一般预警', color: '#E2AC33' },
+        { id: 'mid', name: '重点预警', color: '#DF7735' },
+        { id: 'high', name: '特别预警', color: '#D2463A' }
       ],
       theme: { id: 'dusk', mode: 'auto', customPath: null },
       lock: { enabled: true, autoLockMin: 5, passwordHash: '' },
@@ -173,6 +193,14 @@ function loadStore() {
       if (raw && Array.isArray(raw.appointments)) merged.appointments = raw.appointments;
       if (raw && Array.isArray(raw.pending)) merged.pending = raw.pending;
       if (raw && Array.isArray(raw.records)) merged.records = raw.records;
+      if (raw && Array.isArray(raw.homeRecords)) merged.homeRecords = raw.homeRecords;
+      if (raw && Array.isArray(raw.followRecords)) merged.followRecords = raw.followRecords;
+      /* 旧数据里反馈邮箱是空字符串的，补上默认反馈邮箱（只补一次；之后老师手动清空不会再被填回） */
+      if (raw && raw.settings && raw.settings.feedbackEmail === '' && !raw.settings.fbSeeded) {
+        merged.settings.feedbackEmail = def.settings.feedbackEmail;
+        merged.settings.fbSeeded = true;
+        try { fs.writeFileSync(dataFile, JSON.stringify(merged, null, 2), 'utf8'); } catch (e0) {}
+      }
       store = merged;
     } else {
       store = def;
@@ -182,6 +210,7 @@ function loadStore() {
     store = def;
   }
   if (ensureNoneLevel(store)) { try { saveStore(); } catch (e4) {} }
+  if (ensureWarnLevelNames(store)) { try { saveStore(); } catch (e5) {} }
   if (seedBuiltinHolidays(store)) { try { saveStore(); } catch (e3) {} }
 }
 function saveStore() {
@@ -191,6 +220,18 @@ function saveStore() {
     fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8');
     fs.renameSync(tmp, dataFile);
   } catch (e) { console.error('saveStore failed', e); }
+}
+/* 旧数据升级：把默认预警级别名称“一般/重点/特别”补成“一般预警/重点预警/特别预警”（只改仍是默认名的，老师改过的不动） */
+function ensureWarnLevelNames(target) {
+  var st = target && target.settings;
+  if (!st || !Array.isArray(st.levels)) return false;
+  var oldMap = { low: '一般', mid: '重点', high: '特别' };
+  var newMap = { low: '一般预警', mid: '重点预警', high: '特别预警' };
+  var changed = false;
+  st.levels.forEach(function (l) {
+    if (l && oldMap[l.id] && l.name === oldMap[l.id]) { l.name = newMap[l.id]; changed = true; }
+  });
+  return changed;
 }
 /* 旧数据/旧备份升级：补上“无预警”级别（放在最前，作为新预约默认值） */
 function ensureNoneLevel(target) {
@@ -242,6 +283,8 @@ function parseBackup(file) {
   clean.appointments = Array.isArray(d.appointments) ? d.appointments.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
   clean.pending = Array.isArray(d.pending) ? d.pending.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
   clean.records = Array.isArray(d.records) ? d.records.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
+  clean.homeRecords = Array.isArray(d.homeRecords) ? d.homeRecords.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
+  clean.followRecords = Array.isArray(d.followRecords) ? d.followRecords.filter(function (x) { return x && typeof x === 'object' && x.id; }) : [];
   if (d.settings && Array.isArray(d.settings.slots)) {
     clean.settings.slots = d.settings.slots.filter(function (x) { return x && typeof x === 'object' && x.id; });
   }
@@ -254,6 +297,7 @@ function parseBackup(file) {
   var summary = {
     version: raw.version || '', exportedAt: raw.exportedAt || '',
     appointments: clean.appointments.length, pending: clean.pending.length, records: clean.records.length,
+    homeRecords: clean.homeRecords.length, followRecords: clean.followRecords.length,
     hasTheme: !!themeImage, signature: (clean.settings.signature && clean.settings.signature.name) || ''
   };
   return { ok: true, data: clean, themeImage: themeImage, summary: summary };
@@ -373,7 +417,7 @@ function metaInfo() {
     if (app.isPackaged) autoLaunch = app.getLoginItemSettings().openAtLogin;
     else autoLaunch = app.getLoginItemSettings({ path: process.execPath, args: [app.getAppPath()] }).openAtLogin;
   } catch (e) {}
-  return { version: app.getVersion(), autoLaunch: autoLaunch, dataPath: dataFile, isPackaged: app.isPackaged, hasPassword: !!(store.settings.lock && store.settings.lock.passwordHash), api: apiMeta(), inboxPath: inboxDir(), fingerprint: appFingerprint(), uninstaller: uninstallerPath(), update: updateSnapshot() };
+  return { version: app.getVersion(), autoLaunch: autoLaunch, dataPath: dataFile, isPackaged: app.isPackaged, hasPassword: !!(store.settings.lock && store.settings.lock.passwordHash), api: apiMeta(), inboxPath: inboxDir(), fingerprint: appFingerprint(), uninstaller: uninstallerPath(), update: updateSnapshot(), templates: TEMPLATES };
 }
 function publicState(withTheme) {
   var out = { data: store, meta: metaInfo() };
@@ -381,8 +425,11 @@ function publicState(withTheme) {
   return out;
 }
 function broadcast(extra) {
-  if (!win || win.isDestroyed()) return;
-  win.webContents.send('state:update', Object.assign(publicState(false), extra || {}));
+  var payload = Object.assign(publicState(false), extra || {});
+  if (win && !win.isDestroyed()) win.webContents.send('state:update', payload);
+  if (workbenchWin && !workbenchWin.isDestroyed()) {
+    try { workbenchWin.webContents.send('state:update', payload); } catch (e) {}
+  }
 }
 
 /* ------------------------------------------------------------------ 窗口 */
@@ -422,7 +469,7 @@ function applyTaskbar() {
 /* 按设置应用「始终置顶」与「任务栏显示」两项：两者互不影响 */
 function applyPinTop() {
   if (!win || win.isDestroyed()) return;
-  var on = pinTopEnabled() && !recordWindowOpen;
+  var on = pinTopEnabled() && !recordWindowOpen && !(workbenchWin && !workbenchWin.isDestroyed());
   try { win.setAlwaysOnTop(on, on ? 'floating' : 'normal'); } catch (e) {}
   applyTaskbar();
 }
@@ -480,6 +527,7 @@ function resizeWindowHeight(h) {
 
 /* ------------------------------------------------------------------ 辅导记录独立编辑窗口（大窗口，便于老师撰写） */
 var recordWin = null;          /* 当前打开的编辑窗口（单例） */
+var workbenchWin = null;       /* 心理辅导工作台大窗口（单例，左侧 8 个入口） */
 var recordCtx = null;          /* { mode: 'new'|'edit', id, data } 编辑上下文 */
 var recordCloseAllow = false;  /* 允许关闭（保存/删除完成或用户确认放弃后置 true） */
 var RECORD_OPT_IDS = {
@@ -491,19 +539,80 @@ var RECORD_OPT_IDS = {
   situation: ['normal', 'disorder', 'urgent', 'danger'],
   advice: ['end', 'continue', 'observe', 'refer']
 };
+/* 家校共育记录（家校共育记录卡 / 联席会议记录表）选项白名单 */
+var HOME_OPT_IDS = {
+  headPresent: ['yes', 'no'],
+  accommodation: ['full', 'half', 'day'],
+  study: ['excellent', 'good', 'pass', 'fail'],
+  healthState: ['normal', 'ill'],
+  parentAttend: ['parents', 'father', 'mother', 'guardian'],
+  marriage: ['married', 'divorced', 'remarried', 'separated', 'longDistance'],
+  parentChild: ['close', 'conflict', 'distant']
+};
+/* 预警学生心理健康跟踪表（危机学生跟进）选项白名单 */
+var TRACK_OPT_IDS = {
+  harmStatus: ['none', 'yes'],
+  harmPresent: ['yes', 'no', 'none'],
+  nssi: ['yes', 'no', 'pending'],
+  suiStatus: ['none', 'yes'],
+  suiPattern: ['flash', 'linger'],
+  suiPlan: ['no', 'yes', 'unknown'],
+  suiRisk: ['low', 'mid', 'high', 'unknown']
+};
+var TRACK_DIMS = [
+  { k: 'sleep', label: '睡眠状况' },
+  { k: 'diet', label: '饮食状况' },
+  { k: 'mood', label: '情绪状况' },
+  { k: 'study', label: '学习状况' },
+  { k: 'sport', label: '运动状况' },
+  { k: 'social', label: '人际状况' },
+  { k: 'family', label: '家庭状况' }
+];
+/* 选项中文名：只用于汇总文字（台账、自伤/轻生摘要）与导出，不参与存储 */
+var OPT_TEXT = {
+  problems: { academic: '学业困惑', adolescent: '青春期烦恼', emotion: '情绪困惑', interpersonal: '人际交往', adaptation: '适应问题', family: '家庭关系', behavior: '行为习惯', crisis: '危机干预', sleep: '睡眠问题', career: '升学择业', personality: '个性发展', teacherStudent: '师生关系', anxiety: '焦虑倾向', depression: '抑郁倾向', other: '其他' },
+  help: { active: '主动求助', teacher: '老师转介', classmate: '同学转介', parent: '家长转介', other: '其他' },
+  severity: { general: '一般心理问题', serious: '严重心理问题', neurosis: '神经症', mental: '精神类障碍' },
+  situation: { normal: '一般情况', disorder: '符合心理障碍', urgent: '紧急情况', danger: '危险情况' },
+  advice: { end: '结束辅导', continue: '继续辅导', observe: '追踪观察', refer: '转介' },
+  harmPresent: { yes: '旁边有人，能制止', no: '旁边有人，未能制止', none: '旁边无人' },
+  nssi: { yes: '是（非自杀式自伤）', no: '否', pending: '待评估' },
+  suiPattern: { flash: '一闪而过', linger: '反复出现 / 徘徊很久' },
+  suiPlan: { no: '无具体计划', yes: '有具体计划', unknown: '不清楚' },
+  suiRisk: { low: '低', mid: '中', high: '高', unknown: '待专科评估' }
+};
 function pickRecOpt(group, v) { return RECORD_OPT_IDS[group].indexOf(v) >= 0 ? v : ''; }
 function pickRecOpts(group, arr) {
   var out = [];
   (Array.isArray(arr) ? arr : []).forEach(function (x) { if (RECORD_OPT_IDS[group].indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); });
   return out;
 }
+function pickIn(list, v) { return list.indexOf(v) >= 0 ? v : ''; }
+function pickInArr(list, arr) {
+  var out = [];
+  (Array.isArray(arr) ? arr : []).forEach(function (x) { if (list.indexOf(x) >= 0 && out.indexOf(x) < 0) out.push(x); });
+  return out;
+}
+function normStr(src, k, max) {
+  return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').trim().slice(0, max || 120);
+}
+function normTx(src, k, max) {
+  return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '').slice(0, max || 5000);
+}
+function isYmd(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
+function isHm(v) { return /^\d{1,2}:\d{2}$/.test(v || ''); }
+function levelIdOk(v) {
+  var lv = (store && store.settings && store.settings.levels) || [];
+  for (var i = 0; i < lv.length; i++) if (lv[i] && lv[i].id === v) return v;
+  return '';
+}
 /* 校验并整理编辑窗口提交的辅导记录（类型、次数、时长、选项白名单、日期等） */
 function normalizeRecordData(src) {
   src = src || {};
-  function s(k, max) { return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').trim().slice(0, max || 120); }
-  function tx(k, max) { return String(src[k] == null ? '' : src[k]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '').slice(0, max || 5000); }
-  function ymdOk(v) { return /^\d{4}-\d{2}-\d{2}$/.test(v || ''); }
-  function hmOk(v) { return /^\d{1,2}:\d{2}$/.test(v || ''); }
+  function s(k, max) { return normStr(src, k, max); }
+  function tx(k, max) { return normTx(src, k, max); }
+  function ymdOk(v) { return isYmd(v); }
+  function hmOk(v) { return isHm(v); }
   var out = {
     type: src.type === 'follow' ? 'follow' : 'first',
     studentName: s('studentName', 30),
@@ -539,6 +648,12 @@ function normalizeRecordData(src) {
     severity: pickRecOpt('severity', src.severity || ''),
     situation: pickRecOpt('situation', src.situation || ''),
     advice: pickRecOpt('advice', src.advice || ''),
+    /* 预警级别：取设置里的预警级别（无预警/一般预警/重点预警/特别预警，可改名）；空串表示未填（台账按无预警显示） */
+    level: levelIdOk(src.level || ''),
+    /* 情况选“危险情况”时填写的危机干预情况：进台账「辅导情况」列 */
+    crisisNote: tx('crisisNote', 3000),
+    /* 是否由「危机学生跟进」以心理辅导追踪记录卡方式登记（仍保存在辅导记录里，同时列在危机学生跟进页） */
+    crisisFollow: !!src.crisisFollow,
     homework: tx('homework'),
     nextPlan: tx('nextPlan'),
     signature: s('signature', 30),
@@ -551,6 +666,121 @@ function normalizeRecordData(src) {
     var mins = ((+em[0]) * 60 + (+em[1])) - ((+sm[0]) * 60 + (+sm[1]));
     if (mins > 0) out.duration = mins + '分钟';
   }
+  return out;
+}
+/* 校验并整理「家校共育记录」：type=family 用《家校共育记录卡》，type=joint 用《联席会议记录表》 */
+function normalizeHomeData(src) {
+  src = src || {};
+  function s(k, max) { return normStr(src, k, max); }
+  function tx(k, max) { return normTx(src, k, max); }
+  var out = {
+    type: src.type === 'joint' ? 'joint' : 'family',
+    studentName: s('studentName', 30),
+    gender: src.gender === '男' ? '男' : '女',
+    age: s('age', 10),
+    cls: s('cls', 30),
+    headTeacher: s('headTeacher', 30),
+    health: s('health', 40),
+    counselor: s('counselor', 30),
+    date: isYmd(src.date) ? src.date : '',
+    start: isHm(src.start) ? src.start : '',
+    end: isHm(src.end) ? src.end : '',
+    duration: s('duration', 20),
+    signDate: isYmd(src.signDate) ? src.signDate : '',
+    sessionNo: Math.max(1, Math.min(999, parseInt(src.sessionNo, 10) || 1)),
+    identity: pickRecOpt('identity', src.identity || 'student') || 'student',
+    identityOther: s('identityOther', 60),
+    method: pickRecOpt('method', src.method || 'face') || 'face',
+    methodOther: s('methodOther', 60),
+    phone: s('phone', 40),
+    /* 家校共育记录卡 */
+    familyCount: s('familyCount', 6),
+    headPresent: pickIn(HOME_OPT_IDS.headPresent, src.headPresent || ''),
+    narrative: tx('narrative'),
+    analysis: tx('analysis'),
+    process: tx('process', 8000),
+    effect: tx('effect'),
+    helpSource: pickRecOpts('help', src.helpSource),
+    helpOther: s('helpOther', 60),
+    problemTypes: pickRecOpts('problems', src.problemTypes),
+    problemOther: s('problemOther', 80),
+    advice: pickRecOpt('advice', src.advice || ''),
+    /* 联席会议记录表 */
+    accommodation: pickIn(HOME_OPT_IDS.accommodation, src.accommodation || ''),
+    study: pickIn(HOME_OPT_IDS.study, src.study || ''),
+    healthState: pickIn(HOME_OPT_IDS.healthState, src.healthState || ''),
+    illness: s('illness', 80),
+    parentAttend: pickInArr(HOME_OPT_IDS.parentAttend, src.parentAttend),
+    parentOther: s('parentOther', 60),
+    attHeadTeacher: s('attHeadTeacher', 30),
+    attPsy: s('attPsy', 30),
+    attSubject: s('attSubject', 30),
+    attGrade: s('attGrade', 30),
+    attMoral: s('attMoral', 30),
+    attVice: s('attVice', 30),
+    marriage: pickIn(HOME_OPT_IDS.marriage, src.marriage || ''),
+    parentChild: pickIn(HOME_OPT_IDS.parentChild, src.parentChild || ''),
+    content: tx('content', 6000),
+    location: s('location', 60),
+    recorder: s('recorder', 30),
+    recordDate: isYmd(src.recordDate) ? src.recordDate : ''
+  };
+  if (!out.signDate) out.signDate = out.date;
+  if (!out.recordDate) out.recordDate = out.date;
+  if (out.type === 'family' && !out.duration && isHm(out.start) && isHm(out.end)) {
+    var sm = out.start.split(':'), em = out.end.split(':');
+    var mins = ((+em[0]) * 60 + (+em[1])) - ((+sm[0]) * 60 + (+sm[1]));
+    if (mins > 0) out.duration = mins + '分钟';
+  }
+  return out;
+}
+/* 校验并整理「预警学生心理健康跟踪表」（7 维度 1–10 分 + 自伤/轻生细化评估） */
+function normalizeTrackData(src) {
+  src = src || {};
+  var sh = (src.selfHarm && typeof src.selfHarm === 'object') ? src.selfHarm : {};
+  var su = (src.suicide && typeof src.suicide === 'object') ? src.suicide : {};
+  function sc(v) { v = parseInt(v, 10); return (v >= 1 && v <= 10) ? v : ''; }
+  var out = {
+    type: 'track',
+    studentName: normStr(src, 'studentName', 30),
+    cls: normStr(src, 'cls', 30),
+    date: isYmd(src.date) ? src.date : '',
+    signDate: isYmd(src.signDate) ? src.signDate : '',
+    scores: {}, notes: {},
+    selfHarm: {
+      status: pickIn(TRACK_OPT_IDS.harmStatus, sh.status || ''),
+      intensity: String(sh.intensity == null ? '' : sh.intensity).trim().slice(0, 40),
+      time: String(sh.time == null ? '' : sh.time).trim().slice(0, 80),
+      place: String(sh.place == null ? '' : sh.place).trim().slice(0, 60),
+      tool: String(sh.tool == null ? '' : sh.tool).trim().slice(0, 60),
+      wound: String(sh.wound == null ? '' : sh.wound).trim().slice(0, 200),
+      reason: String(sh.reason == null ? '' : sh.reason).trim().slice(0, 200),
+      present: pickIn(TRACK_OPT_IDS.harmPresent, sh.present || ''),
+      nssi: pickIn(TRACK_OPT_IDS.nssi, sh.nssi || ''),
+      nssiNote: String(sh.nssiNote == null ? '' : sh.nssiNote).trim().slice(0, 200)
+    },
+    suicide: {
+      status: pickIn(TRACK_OPT_IDS.suiStatus, su.status || ''),
+      score: sc(su.score),
+      time: String(su.time == null ? '' : su.time).trim().slice(0, 80),
+      trigger: String(su.trigger == null ? '' : su.trigger).trim().slice(0, 200),
+      pattern: pickIn(TRACK_OPT_IDS.suiPattern, su.pattern || ''),
+      plan: pickIn(TRACK_OPT_IDS.suiPlan, su.plan || ''),
+      planTime: String(su.planTime == null ? '' : su.planTime).trim().slice(0, 80),
+      planWay: String(su.planWay == null ? '' : su.planWay).trim().slice(0, 120),
+      planPlace: String(su.planPlace == null ? '' : su.planPlace).trim().slice(0, 80),
+      prep: String(su.prep == null ? '' : su.prep).trim().slice(0, 200),
+      attempt: String(su.attempt == null ? '' : su.attempt).trim().slice(0, 200),
+      risk: pickIn(TRACK_OPT_IDS.suiRisk, su.risk || '')
+    },
+    medical: normTx(src, 'medical', 2000),
+    helpNeeded: normTx(src, 'helpNeeded', 2000)
+  };
+  TRACK_DIMS.forEach(function (d) {
+    out.scores[d.k] = sc(src.scores && src.scores[d.k]);
+    out.notes[d.k] = String((src.notes && src.notes[d.k]) == null ? '' : src.notes[d.k]).replace(/\r\n?/g, '\n').replace(/^\s+|\s+$/g, '').slice(0, 800);
+  });
+  if (!out.signDate) out.signDate = out.date;
   return out;
 }
 function openRecordEditorWindow(ctx) {
@@ -574,7 +804,7 @@ function openRecordEditorWindow(ctx) {
   var y = Math.round(wa.y + Math.max(0, (wa.height - h) / 2 - 10));
   recordWin = new BrowserWindow({
     x: x, y: y, width: w, height: h, minWidth: 840, minHeight: 600,
-    title: '辅导记录 · 心理辅导预约便签', show: false, resizable: true, maximizable: true, minimizable: true,
+    title: ((ctx && ctx.kind === 'home') ? '家校共育记录' : (ctx && ctx.kind === 'track') ? '危机学生跟进' : '辅导记录') + ' · 心理辅导预约便签', show: false, resizable: true, maximizable: true, minimizable: true,
     backgroundColor: '#F4EDE2', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -597,6 +827,37 @@ function openRecordEditorWindow(ctx) {
   return { ok: true };
 }
 
+/* 心理辅导工作台：独立大窗口，左侧 8 个入口（后期在此接入自建模块） */
+function openWorkbenchWindow() {
+  if (workbenchWin && !workbenchWin.isDestroyed()) {
+    if (workbenchWin.isMinimized()) workbenchWin.restore();
+    workbenchWin.show();
+    workbenchWin.focus();
+    try { workbenchWin.webContents.send('state:update', publicState(false)); } catch (e) {}
+    return { ok: true, reused: true };
+  }
+  var wa = screen.getPrimaryDisplay().workArea;
+  var w = Math.max(1000, Math.min(1240, wa.width - 80));
+  var h = Math.max(640, Math.min(840, wa.height - 80));
+  var x = Math.round(wa.x + (wa.width - w) / 2);
+  var y = Math.round(wa.y + Math.max(0, (wa.height - h) / 2 - 10));
+  workbenchWin = new BrowserWindow({
+    x: x, y: y, width: w, height: h, minWidth: 960, minHeight: 600,
+    title: '心理辅导工作台', show: false, resizable: true, maximizable: true, minimizable: true,
+    backgroundColor: '#F6F0E6', autoHideMenuBar: true, icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false
+    }
+  });
+  try { workbenchWin.setMenu(null); } catch (e) {}
+  workbenchWin.loadFile(path.join(__dirname, 'renderer', 'workbench.html'));
+  workbenchWin.once('ready-to-show', function () { if (!workbenchWin) return; try { workbenchWin.show(); workbenchWin.focus(); } catch (e) {} });
+  workbenchWin.on('closed', function () { workbenchWin = null; applyPinTop(); });
+  applyPinTop(); /* 工作台打开期间便签暂不置顶，避免盖住大窗口 */
+  return { ok: true };
+}
+
 /* ------------------------------------------------------------------ 托盘 */
 function createTray() {
   try {
@@ -607,6 +868,7 @@ function createTray() {
     tray.setToolTip('心理辅导预约便签');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '显示便签', click: showWindow },
+      { label: '打开工作台', click: function () { openWorkbenchWindow(); } },
       { label: '打开设置', click: function () { showWindow(); if (win) win.webContents.send('ui:open-settings'); } },
       { type: 'separator' },
       { label: '退出', click: function () { app.isQuitting = true; app.quit(); } }
@@ -1319,16 +1581,58 @@ function recordOptionRows(rows, rowIdx, cells, opts, selectedIds, otherText, oth
     else rows[rowIdx][ci] = function (old) { return docxMarkSelected(old); };
   });
 }
-/* 按学校模板（assets/templates/record-first.docx / record-follow.docx）生成回填好的 Word */
-function fillRecordDocx(rec) {
-  var isFollow = rec.type === 'follow';
-  var tpl = isFollow ? 'record-follow.docx' : 'record-first.docx';
-  var tplPath = path.join(__dirname, 'assets', 'templates', tpl);
+/* 通用回填：读模板 docx → 按「行/单元格」替换表格内容 → 写回 zip。
+ * rows: { 行号: { 单元格序号: 文本 | function(oldText){return 新文本;} } }；单元格的值是函数时按原文字做勾选等加工。
+ * compMin: 行高（twips）达到该值的行按 0.85 压缩，以免打字回填后挤到第二页（0 表示不压缩）。 */
+function docxFillBody(tplFile, rows, minRows, compMin) {
+  var tplPath = path.join(__dirname, 'assets', 'templates', tplFile);
   var files = xlsxUnzip(fs.readFileSync(tplPath));
   var docEntry = null;
   files.forEach(function (f) { if (f.name === 'word/document.xml') docEntry = f; });
   if (!docEntry) throw new Error('模板缺少 word/document.xml');
   var xml = docEntry.data.toString('utf8');
+  var tblM = xml.match(/<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>/);
+  if (!tblM) throw new Error('模板里找不到记录表格');
+  var ri = -1;
+  var newTbl = tblM[0].replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, function (rowXml) {
+    ri++;
+    var rm = rows[ri]; if (!rm) return rowXml;
+    var ci = -1;
+    return rowXml.replace(/<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g, function (cellXml) {
+      ci++;
+      if (!Object.prototype.hasOwnProperty.call(rm, ci)) return cellXml;
+      var val = rm[ci];
+      if (typeof val === 'function') { var fv = val; val = fv(docxCellText(cellXml)); return docxSetCell(cellXml, val, fv.small ? 18 : 21); }
+      return docxSetCell(cellXml, val);
+    });
+  });
+  if (ri < minRows) throw new Error('模板结构与预期不一致（' + tplFile + '）');
+  if (compMin) {
+    newTbl = newTbl.replace(/<w:trHeight\s+w:val="(\d+)"\s*\/>/g, function (all, v) {
+      v = +v;
+      return v >= compMin ? '<w:trHeight w:val="' + Math.round(v * 0.85) + '"/>' : all;
+    });
+  }
+  xml = xml.replace(tblM[0], function () { return newTbl; });
+  // 表格后的尾随空段落压到最小高度（原模板空段落会因网格行高把整页挤出空白第 2 页）
+  xml = xml.replace(/(<\/w:tbl>\s*)<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/, function (all, head) {
+    return head + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:snapToGrid w:val="0"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  });
+  docEntry.data = Buffer.from(xml, 'utf8');
+  return xlsxZip(files);
+}
+/* 把单元格里的 □ 勾成 √（用于联席会议记录表这类自带方框的模板） */
+function docxTick(old) { return String(old || '').replace(/[□☐]/g, '√'); }
+function docxTickOther(old, other) {
+  old = String(old || '');
+  var base = old.replace(/[□☐]/g, '√').replace(/[:：]?\s*[_＿]+(\s*[_＿]+)*/g, '').replace(/[:：]\s*$/, '').replace(/\s+$/, '');
+  if (other === undefined || other === null || other === '') return base;
+  return base + '：' + String(other);
+}
+/* 按学校模板（assets/templates/record-first.docx / record-follow.docx）生成回填好的 Word */
+function fillRecordDocx(rec) {
+  var isFollow = rec.type === 'follow';
+  var tpl = isFollow ? 'record-follow.docx' : 'record-first.docx';
   var dp = String(rec.date || '').split('-');
   var Y = dp[0] || '', M = dp[1] ? String(+dp[1]) : '', D = dp[2] ? String(+dp[2]) : '';
   var sdp = String(rec.signDate || '').split('-');
@@ -1382,7 +1686,8 @@ function fillRecordDocx(rec) {
     recordOptionRows(rows, 16, [1, 2, 3, 4], severityOpts, [rec.severity || ''], '', '');
     recordOptionRows(rows, 17, [1, 2, 3, 4], situationOpts, [rec.situation || ''], '', '');
     recordOptionRows(rows, 18, [1, 2, 3, 4], adviceOpts, [rec.advice || ''], '', '');
-    rows[19] = { 4: rec.signature || '' };
+    /* 签名栏保留空白：不在 Word 里填任何名字，打印后由心理老师亲笔签名 */
+    rows[19] = {};
     rows[20] = { 3: SY, 5: SM, 7: SD };
   } else {
     rows[0] = { 0: Y, 2: M, 4: D, 6: tpart(rec.start, 0), 8: tpart(rec.start, 1), 10: tpart(rec.end, 0), 12: tpart(rec.end, 1) };
@@ -1394,38 +1699,172 @@ function fillRecordDocx(rec) {
     rows[9] = { 1: rec.homework || '' };
     rows[10] = { 1: rec.nextPlan || '' };
     recordOptionRows(rows, 11, [1, 2, 3, 4], adviceOpts, [rec.advice || ''], '', '');
-    rows[12] = { 4: rec.signature || '' };
+    rows[12] = {};
     rows[13] = { 3: SY, 5: SM, 7: SD };
   }
 
-  var tblM = xml.match(/<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>/);
-  if (!tblM) throw new Error('模板里找不到记录表格');
-  var ri = -1;
-  var newTbl = tblM[0].replace(/<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g, function (rowXml) {
-    ri++;
-    var rm = rows[ri]; if (!rm) return rowXml;
-    var ci = -1;
-    return rowXml.replace(/<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g, function (cellXml) {
-      ci++;
-      if (!Object.prototype.hasOwnProperty.call(rm, ci)) return cellXml;
-      var val = rm[ci];
-      if (typeof val === 'function') { var fv = val; val = fv(docxCellText(cellXml)); return docxSetCell(cellXml, val, fv.small ? 18 : 21); }
-      return docxSetCell(cellXml, val);
-    });
+  return docxFillBody(tpl, rows, isFollow ? 13 : 20, 650);
+}
+/* 按《家校共育记录卡》（family-school.docx）或《联席会议记录表》（joint-meeting.docx）生成回填好的 Word */
+function fillHomeDocx(rec) {
+  var isJoint = rec.type === 'joint';
+  var dp = String(rec.date || '').split('-');
+  var Y = dp[0] || '', M = dp[1] ? String(+dp[1]) : '', D = dp[2] ? String(+dp[2]) : '';
+  var sdp = String(rec.signDate || '').split('-');
+  var SY = sdp[0] || '', SM = sdp[1] ? String(+sdp[1]) : '', SD = sdp[2] ? String(+sdp[2]) : '';
+  var rows = {};
+  var identityOpts = [{ id: 'student' }, { id: 'teacher' }, { id: 'parent' }, { id: 'other' }];
+  var methodOpts = [{ id: 'face' }, { id: 'phone' }, { id: 'online' }, { id: 'other' }];
+  var helpOpts = [{ id: 'active' }, { id: 'teacher' }, { id: 'classmate' }, { id: 'parent' }, { id: 'other' }];
+  var problemOpts = [{ id: 'academic' }, { id: 'adolescent' }, { id: 'emotion' }, { id: 'interpersonal' }, { id: 'adaptation' }, { id: 'family' }, { id: 'behavior' }, { id: 'crisis' }, { id: 'sleep' }, { id: 'career' }, { id: 'personality' }, { id: 'teacherStudent' }, { id: 'anxiety' }, { id: 'depression' }, { id: 'other' }];
+  var adviceOpts = [{ id: 'end' }, { id: 'continue' }, { id: 'observe' }, { id: 'refer' }];
+  var problems = Array.isArray(rec.problemTypes) ? rec.problemTypes.slice() : [];
+
+  if (!isJoint) {
+    rows[0] = { 0: Y, 2: M, 4: D, 6: hmPart(rec.start, 0), 8: hmPart(rec.start, 1), 10: hmPart(rec.end, 0), 12: hmPart(rec.end, 1) };
+    rows[1] = { 1: rec.studentName || '', 3: rec.gender || '', 5: rec.age || '', 7: rec.cls || '' };
+    rows[2] = { 1: rec.headTeacher || '', 3: rec.health || '', 5: rec.counselor || '', 7: rec.duration || '' };
+    rows[3] = { 3: rec.familyCount || '', 5: rec.headPresent === 'yes' ? '在场' : (rec.headPresent === 'no' ? '不在场' : '') };
+    rows[4] = { 1: '第 ' + (rec.sessionNo || 1) + ' 次' };
+    recordOptionRows(rows, 4, [3, 4, 5, 6], identityOpts, [rec.identity || 'student'], rec.identityOther, 'other');
+    recordOptionRows(rows, 5, [1, 2, 3, 4], methodOpts, [rec.method || 'face'], rec.methodOther, 'other');
+    rows[5] = rows[5] || {}; rows[5][6] = rec.phone || '';
+    rows[6] = { 1: rec.narrative || '' };
+    rows[7] = { 1: rec.analysis || '' };
+    rows[8] = { 1: rec.process || '' };
+    rows[9] = { 1: rec.effect || '' };
+    recordOptionRows(rows, 10, [1, 2, 3, 4, 5], helpOpts, rec.helpSource || [], rec.helpOther, 'other');
+    recordOptionRows(rows, 11, [1, 2, 3, 4, 5], problemOpts.slice(0, 5), problems, rec.problemOther, 'other');
+    recordOptionRows(rows, 12, [1, 2, 3, 4, 5], problemOpts.slice(5, 10), problems, rec.problemOther, 'other');
+    recordOptionRows(rows, 13, [1, 2, 3, 4], problemOpts.slice(10, 14), problems, rec.problemOther, 'other');
+    rows[13][5] = function (old) {
+      if (problems.indexOf('other') < 0) return old;
+      var base = String(old || '').replace(/^\s*\d+\s*[.、:：]\s*/, '').replace(/[:：]?\s*[_＿]+/g, '').replace(/[:：]\s*$/, '');
+      return '√' + base + (rec.problemOther ? '：' + rec.problemOther : '');
+    };
+    rows[13][5].small = true;
+    recordOptionRows(rows, 14, [1, 2, 3, 4], adviceOpts, [rec.advice || ''], '', '');
+    rows[15] = {}; // 辅导老师签名栏留空，打印后亲笔签名
+    rows[16] = { 3: SY, 5: SM, 7: SD };
+    return docxFillBody('family-school.docx', rows, 16, 600);
+  }
+
+  /* 联席会议记录表：班级拆成“年级 + 级”和“班号 + 班”两格 */
+  var sc = splitClsText(rec.cls);
+  rows[0] = { 3: rec.studentName || '', 5: rec.gender || '', 7: rec.age || '' };
+  rows[1] = { 2: sc.grade.replace(/年级$/, '').replace(/级$/, ''), 4: sc.cls.replace(/班$/, '') };
+  rows[2] = {};
+  if (rec.accommodation === 'full') rows[2][2] = docxTick;
+  else if (rec.accommodation === 'half') rows[2][3] = docxTick;
+  else if (rec.accommodation === 'day') rows[2][4] = docxTick;
+  rows[3] = {};
+  var studyMap = { excellent: 2, good: 3, pass: 4, fail: 5 };
+  if (studyMap[rec.study]) rows[3][studyMap[rec.study]] = docxTick;
+  rows[4] = {};
+  if (rec.healthState === 'normal') rows[4][2] = docxTick;
+  if (rec.healthState === 'ill' || rec.illness) rows[4][3] = '疾病：' + (rec.illness || '');
+  /* 出席人员：没出席则写“无” */
+  rows[5] = {};
+  var pa = Array.isArray(rec.parentAttend) ? rec.parentAttend : [];
+  if (pa.indexOf('parents') >= 0) rows[5][2] = docxTick;
+  if (pa.indexOf('father') >= 0) rows[5][3] = docxTick;
+  if (pa.indexOf('mother') >= 0) rows[5][4] = docxTick;
+  if (pa.indexOf('guardian') >= 0) rows[5][5] = function (old) { return docxTickOther(old, rec.parentOther); };
+  if (!pa.length) rows[5][2] = function () { return '无'; };
+  rows[6] = { 2: rec.attHeadTeacher || '', 4: rec.attPsy || '', 6: rec.attSubject || '' };
+  rows[7] = { 2: rec.attGrade || '', 4: rec.attMoral || '', 6: rec.attVice || '' };
+  rows[9] = {}; var mm = { married: 1, divorced: 2, remarried: 3, separated: 4, longDistance: 5 }; if (mm[rec.marriage]) rows[9][mm[rec.marriage]] = docxTick;
+  rows[10] = {}; var cm = { close: 1, conflict: 2, distant: 3 }; if (cm[rec.parentChild]) rows[10][cm[rec.parentChild]] = docxTick;
+  rows[15] = { 0: rec.content || '' };
+  var wd = '';
+  if (isYmd(rec.date)) { var dt = new Date(+rec.date.slice(0, 4), +rec.date.slice(5, 7) - 1, +rec.date.slice(8, 10)); if (!isNaN(dt.getTime())) wd = WEEK_CN[dt.getDay()]; }
+  rows[12] = { 2: Y, 4: M, 6: D, 9: wd };
+  rows[13] = { 2: hmPart(rec.start, 0), 4: hmPart(rec.start, 1), 7: hmPart(rec.end, 0), 9: hmPart(rec.end, 1) };
+  rows[14] = { 2: rec.location || '' };
+  rows[16] = { 1: rec.recorder || '' };
+  var rd = String(rec.recordDate || '').split('-');
+  rows[17] = { 1: rd[0] || '', 3: rd[1] ? String(+rd[1]) : '', 5: rd[2] ? String(+rd[2]) : '' };
+  return docxFillBody('joint-meeting.docx', rows, 17, 0);
+}
+/* 班级拆年级 / 班名：'七年级3班' → { grade:'七年级', cls:'3班' } */
+function splitClsText(cls) {
+  cls = String(cls || '').trim();
+  var m = cls.match(/^(.+?(?:年级|级))(.+)$/);
+  if (m) return { grade: m[1], cls: m[2] };
+  return { grade: '', cls: cls };
+}
+function hmPart(t, i) { var p = String(t || '').split(':'); return p[i] || ''; }
+/* 预警学生心理健康跟踪表：自伤行为摘要（写进模板对应格） */
+function trackSelfHarmText(sh) {
+  var p = [];
+  if (sh.intensity) p.push('自伤强度/次数：' + sh.intensity);
+  if (sh.time) p.push('时间：' + sh.time);
+  if (sh.place) p.push('地点：' + sh.place);
+  if (sh.tool) p.push('工具：' + sh.tool);
+  if (sh.wound) p.push('伤口情况：' + sh.wound);
+  if (sh.reason) p.push('原因：' + sh.reason);
+  if (sh.present) p.push('旁边是否有人：' + (OPT_TEXT.harmPresent[sh.present] || sh.present));
+  if (sh.nssi) p.push('非自杀式自伤评估：' + (OPT_TEXT.nssi[sh.nssi] || sh.nssi) + (sh.nssiNote ? '（' + sh.nssiNote + '）' : ''));
+  return '有自伤行为。' + (p.length ? p.join('；') + '。' : '');
+}
+/* 预警学生心理健康跟踪表：轻生念头摘要（写进模板对应格） */
+function trackSuicideText(su) {
+  var p = [];
+  var scoreTxt = (su.score !== '' && su.score !== null && su.score !== undefined) ? String(su.score) : '    ';
+  if (su.time) p.push('出现时间：' + su.time);
+  if (su.trigger) p.push('引发事件：' + su.trigger);
+  if (su.pattern) p.push('情形：' + (OPT_TEXT.suiPattern[su.pattern] || su.pattern));
+  if (su.plan) {
+    var d = [];
+    if (su.planTime) d.push('时间：' + su.planTime);
+    if (su.planWay) d.push('方式：' + su.planWay);
+    if (su.planPlace) d.push('地点：' + su.planPlace);
+    if (su.prep) d.push('准备行为：' + su.prep);
+    if (su.attempt) d.push('未遂行动：' + su.attempt);
+    p.push('具体计划：' + (OPT_TEXT.suiPlan[su.plan] || su.plan) + (d.length ? '（' + d.join('；') + '）' : ''));
+  }
+  if (su.risk) p.push('风险判断：' + (OPT_TEXT.suiRisk[su.risk] || su.risk));
+  return '学生自评轻生念头强度评分：（' + scoreTxt + '）' + (p.length ? '；' + p.join('；') + '。' : '。');
+}
+function trackPromptOf(old) {
+  var m = String(old || '').match(/可以询问：([\s\S]*?)）\s*$/);
+  return m ? m[1] : '';
+}
+/* 按《预警学生心理健康跟踪表》（crisis-follow.docx）生成回填好的 Word */
+function fillTrackDocx(rec) {
+  var rows = {};
+  var dp = String(rec.date || '').split('-');
+  var Y = dp[0] || '', M = dp[1] ? String(+dp[1]) : '', D = dp[2] ? String(+dp[2]) : '';
+  rows[1] = { 1: rec.cls || '', 3: rec.studentName || '', 5: Y, 7: M, 9: D };
+  var dimRows = { sleep: 3, diet: 4, mood: 5, study: 6, sport: 7, social: 8, family: 9 };
+  TRACK_DIMS.forEach(function (d) {
+    rows[dimRows[d.k]] = { 1: function (old) {
+      var s = rec.scores ? rec.scores[d.k] : '';
+      var hasScore = (s !== '' && s !== null && s !== undefined && isFinite(+s));
+      var note = String((rec.notes && rec.notes[d.k]) || '').trim();
+      if (!hasScore && !note) return old;
+      var promptTxt = trackPromptOf(old);
+      var scoreTxt = hasScore ? String(s) : '    ';
+      var noteTxt = note ? note : (promptTxt ? '（可以询问：' + promptTxt + '）' : '');
+      return '学生评分：（' + scoreTxt + '）   学生状态自述：' + noteTxt;
+    } };
   });
-  newTbl = newTbl.replace(/<w:trHeight\s+w:val="(\d+)"\s*\/>/g, function (all, v) {
-    v = +v;
-    return v >= 650 ? '<w:trHeight w:val="' + Math.round(v * 0.85) + '"/>' : all;
-  });
-  if (isFollow && ri < 13) throw new Error('跟进记录卡模板结构与预期不一致');
-  if (!isFollow && ri < 20) throw new Error('首次记录卡模板结构与预期不一致');
-  xml = xml.replace(tblM[0], function () { return newTbl; });
-  // 表格后的尾随空段落压到最小高度（原模板 16pt 空段落会因网格行高把整页挤出空白第 2 页）
-  xml = xml.replace(/(<\/w:tbl>\s*)<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/, function (all, head) {
-    return head + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:snapToGrid w:val="0"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
-  });
-  docEntry.data = Buffer.from(xml, 'utf8');
-  return xlsxZip(files);
+  var sh = rec.selfHarm || {};
+  rows[10] = { 1: function (old) {
+    if (sh.status === 'none') return '无自伤行为。';
+    if (sh.status === 'yes') return trackSelfHarmText(sh);
+    return old;
+  } };
+  var su = rec.suicide || {};
+  rows[11] = { 1: function (old) {
+    if (su.status === 'none') return '无轻生念头。';
+    if (su.status === 'yes') return trackSuicideText(su);
+    return old;
+  } };
+  rows[12] = { 1: function (old) { var t = String(rec.medical || '').trim(); return t ? t : old; } };
+  rows[13] = { 1: String(rec.helpNeeded || '').trim() };
+  /* 第 14、15 行“学生签名 / 访谈教师签名”保留模板的签字横线，导出后手签 */
+  return docxFillBody('crisis-follow.docx', rows, 15, 600);
 }
 function xlsxTime(iso) {
   if (!iso) return '';
@@ -1597,6 +2036,106 @@ function buildAppointmentXlsx() {
     { name: 'xl/worksheets/sheet1.xml', data: sheet1 },
     { name: 'xl/worksheets/sheet2.xml', data: sheet2 }
   ]);
+}
+
+/* ------------------------------------------------------------------ 自动台账（由辅导记录自动汇总，含危机干预记录）
+ * 台账不单独存一份：每次打开台账页或导出 Excel 都从 store.records 实时汇总，避免与记录不一致。
+ * 人数/人次口径：同一学生（姓名+班级）按日期先后，第一次记录 人数 1、人次 1；第二次及以后 人数 0、人次 1。
+ * 危机干预记录：辅导记录里「情况」选了“危险情况”的一条记录即算一条危机干预记录，写入台账「辅导情况」列（优先取“危机干预情况”，没有则取辅导效果）。 */
+var LEDGER_COLS = ['辅导日期', '辅导时间', '年级', '班级', '姓名', '人数', '人次', '性别', '困惑类型', '求助方式', '问题程度', '情况', '跟进意见', '预警级别', '辅导老师', '辅导情况'];
+function ledgerLevelName(id) {
+  var levels = (store && store.settings && store.settings.levels && store.settings.levels.length) ? store.settings.levels : defaultStore().settings.levels;
+  for (var i = 0; i < levels.length; i++) if (levels[i] && levels[i].id === id) return levels[i].name;
+  return (levels[0] && levels[0].name) || '无预警';
+}
+function buildLedgerRows() {
+  var recs = (store.records || []).filter(function (r) { return r && r.id; });
+  recs.sort(function (a, b) {
+    var ka = String(a.date || '9999-99-99') + '|' + String(a.start || '99:99') + '|' + String(a.createdAt || '');
+    var kb = String(b.date || '9999-99-99') + '|' + String(b.start || '99:99') + '|' + String(b.createdAt || '');
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+  var seen = {};
+  return recs.map(function (r) {
+    var name = String(r.studentName || '').trim(), cls = String(r.cls || '').trim();
+    var sc = splitClsText(cls);
+    var key = name + '|' + cls;
+    var first = !seen[key]; seen[key] = 1;
+    var isDanger = r.situation === 'danger';
+    var timeTxt = (r.start && r.end) ? (r.start + '–' + r.end) : [r.slotName, r.duration].filter(function (x) { return x; }).join(' ');
+    var probs = (Array.isArray(r.problemTypes) ? r.problemTypes : []).map(function (p) { return OPT_TEXT.problems[p] || p; }).filter(Boolean).join('、');
+    var helps = (Array.isArray(r.helpSource) ? r.helpSource : []).map(function (p) { return OPT_TEXT.help[p] || p; }).filter(Boolean).join('、');
+    var note = isDanger ? (String(r.crisisNote || '').trim() || String(r.effect || '').trim()) : String(r.effect || '').trim();
+    return {
+      date: r.date || '', time: timeTxt, grade: sc.grade, cls: sc.cls, name: name,
+      persons: first ? 1 : 0, visits: 1, gender: r.gender || '',
+      problems: probs, help: helps,
+      severity: OPT_TEXT.severity[r.severity] || '',
+      situation: OPT_TEXT.situation[r.situation] || '',
+      advice: OPT_TEXT.advice[r.advice] || '',
+      level: ledgerLevelName(r.level || ''),
+      counselor: r.counselor || '',
+      note: note,
+      crisis: isDanger
+    };
+  });
+}
+/* 打包单工作表 xlsx（风格与预约统计导出一致：首行表头有底色，冻结首行、可筛选） */
+function xlsxPackOne(sheetName, sheetXml) {
+  var nm = xlsxXmlEsc(sheetName);
+  var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheets><sheet name="' + nm + '" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>';
+  var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+  var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    '</Types>';
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2"><font><sz val="11"/><name val="宋体"/></font><font><b/><sz val="11"/><name val="宋体"/></font></fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF3ECE1"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+  return xlsxZip([
+    { name: '[Content_Types].xml', data: contentTypes },
+    { name: '_rels/.rels', data: rootRels },
+    { name: 'xl/workbook.xml', data: workbook },
+    { name: 'xl/_rels/workbook.xml.rels', data: wbRels },
+    { name: 'xl/styles.xml', data: styles },
+    { name: 'xl/worksheets/sheet1.xml', data: sheetXml }
+  ]);
+}
+function buildLedgerXlsx() {
+  var H = function (v) { return { v: v, s: 1 }; };
+  var T = function (v) { return { v: v == null ? '' : String(v) }; };
+  var N = function (v) { return { v: Number(v) || 0 }; };
+  var rows = [LEDGER_COLS.map(H)];
+  buildLedgerRows().forEach(function (r) {
+    rows.push([
+      T(r.date), T(r.time), T(r.grade), T(r.cls), T(r.name), N(r.persons), N(r.visits), T(r.gender),
+      T(r.problems), T(r.help), T(r.severity), T(r.situation), T(r.advice), T(r.level), T(r.counselor), T(r.note)
+    ]);
+  });
+  var sheet = xlsxSheet(rows, [11, 14, 8, 7, 10, 5, 5, 5, 22, 20, 13, 10, 12, 10, 10, 34], 'A1:P' + Math.max(1, rows.length), true);
+  return xlsxPackOne('辅导台账', sheet);
 }
 
 /* ------------------------------------------------------------------ 检查更新
@@ -1930,6 +2469,29 @@ function hashMatches(hex, expected, algo) {
   return false;
 }
 
+/* 导出文件名里去掉 Windows 不允许的字符 */
+function safeFileName(name) {
+  return String(name || '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '').slice(0, 20) || '记录';
+}
+/* 把生成好的文件写出去：正式环境弹系统保存对话框；测试时（PCN_TEST_EXPORT_DIR）直接写到该目录 */
+async function exportBufferOut(buf, fileName, dialogTitle) {
+  var outPath = '';
+  var isXlsx = /\.xlsx$/i.test(fileName);
+  if (process.env.PCN_TEST_EXPORT_DIR) {
+    fs.mkdirSync(process.env.PCN_TEST_EXPORT_DIR, { recursive: true });
+    outPath = path.join(process.env.PCN_TEST_EXPORT_DIR, fileName);
+  } else {
+    var res = await dialog.showSaveDialog(win, {
+      title: dialogTitle,
+      defaultPath: path.join(app.getPath('documents'), fileName),
+      filters: [{ name: isXlsx ? 'Excel 工作簿' : 'Word 文档', extensions: [isXlsx ? 'xlsx' : 'docx'] }]
+    });
+    if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+    outPath = res.filePath;
+  }
+  fs.writeFileSync(outPath, buf);
+  return { ok: true, path: outPath, bytes: buf.length, fileName: path.basename(outPath) };
+}
 function registerIpc() {
   ipcMain.handle('state:get', function () { return publicState(true); });
 
@@ -1938,6 +2500,8 @@ function registerIpc() {
     if (partial.appointments && Array.isArray(partial.appointments)) store.appointments = partial.appointments;
     if (partial.pending && Array.isArray(partial.pending)) store.pending = partial.pending;
     if (partial.records && Array.isArray(partial.records)) store.records = partial.records;
+    if (partial.homeRecords && Array.isArray(partial.homeRecords)) store.homeRecords = partial.homeRecords;
+    if (partial.followRecords && Array.isArray(partial.followRecords)) store.followRecords = partial.followRecords;
     if (partial.settings && typeof partial.settings === 'object') {
       var keepBounds = store.settings.bounds;
       store.settings = deepMerge(store.settings, partial.settings);
@@ -2026,7 +2590,7 @@ function registerIpc() {
     try {
       var pack = backupPack();
       fs.writeFileSync(res.filePath, JSON.stringify(pack), 'utf8');
-      return { ok: true, path: res.filePath, bytes: fs.statSync(res.filePath).size, appointments: store.appointments.length, pending: store.pending.length, records: (store.records || []).length };
+      return { ok: true, path: res.filePath, bytes: fs.statSync(res.filePath).size, appointments: store.appointments.length, pending: store.pending.length, records: (store.records || []).length, homeRecords: (store.homeRecords || []).length, followRecords: (store.followRecords || []).length };
     } catch (e) { return { ok: false, msg: String(e && e.message || e || '写入失败') }; }
   });
 
@@ -2044,6 +2608,47 @@ function registerIpc() {
       fs.writeFileSync(res.filePath, buildAppointmentXlsx());
       return { ok: true, path: res.filePath, appointments: (store.appointments || []).length, pending: (store.pending || []).length };
     } catch (e) { return { ok: false, msg: String(e && e.message || e || '导出失败') }; }
+  });
+
+  /* 工作台与模板库 */
+  ipcMain.handle('workbench:open', function () { return openWorkbenchWindow(); });
+  ipcMain.handle('template:exportBlank', async function (e, id) {
+    var tpl = null;
+    TEMPLATES.forEach(function (t) { if (t.id === id) tpl = t; });
+    if (!tpl) return { ok: false, msg: '模板不存在' };
+    try {
+      var buf = fs.readFileSync(path.join(__dirname, 'assets', 'templates', tpl.file));
+      var fileName = tpl.name + '.docx';
+      var outPath = '';
+      if (process.env.PCN_TEST_EXPORT_DIR) {
+        fs.mkdirSync(process.env.PCN_TEST_EXPORT_DIR, { recursive: true });
+        outPath = path.join(process.env.PCN_TEST_EXPORT_DIR, fileName);
+      } else {
+        var res = await dialog.showSaveDialog(win, {
+          title: '导出空白模板（Word）',
+          defaultPath: path.join(app.getPath('documents'), fileName),
+          filters: [{ name: 'Word 文档', extensions: ['docx'] }]
+        });
+        if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+        outPath = res.filePath;
+      }
+      fs.writeFileSync(outPath, buf);
+      return { ok: true, path: outPath, bytes: buf.length, fileName: path.basename(outPath) };
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出模板失败') }; }
+  });
+  ipcMain.handle('module:pickDir', async function () {
+    var res = await dialog.showOpenDialog(win, { title: '选择这个入口的本地数据文件夹', properties: ['openDirectory', 'createDirectory'] });
+    if (res.canceled || !res.filePaths || !res.filePaths[0]) return { ok: false, canceled: true };
+    return { ok: true, path: res.filePaths[0] };
+  });
+  ipcMain.handle('module:openDir', function (e, dir) {
+    dir = String(dir || '').trim();
+    if (!dir) return { ok: false, msg: '还没有设置文件夹' };
+    try {
+      if (!fs.existsSync(dir)) return { ok: false, msg: '文件夹不存在，请重新选择' };
+      require('electron').shell.openPath(dir);
+      return { ok: true };
+    } catch (err) { return { ok: false, msg: '打不开文件夹' }; }
   });
 
   /* 导出单条辅导记录卡（按学校模板回填成 Word .docx） */
@@ -2074,53 +2679,107 @@ function registerIpc() {
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '生成 Word 失败') }; }
   });
 
-  /* 辅导记录：独立大窗口编辑（打开 / 读取上下文 / 保存 / 删除 / 关闭） */
+  /* 导出家校共育记录（家校共育记录卡 / 联席会议记录表）Word */
+  ipcMain.handle('home:exportDocx', async function (e, id) {
+    var rec = null;
+    (store.homeRecords || []).forEach(function (r) { if (r && r.id === id) rec = r; });
+    if (!rec) return { ok: false, msg: '这条家校共育记录不存在' };
+    try {
+      var buf = fillHomeDocx(rec);
+      var nm = safeFileName(rec.studentName || '学生');
+      var stamp = String(rec.date || ymd(new Date())).replace(/-/g, '');
+      var fileName = (rec.type === 'joint' ? '联席会议记录表_' : '家校共育记录卡_') + nm + '_' + stamp + '.docx';
+      return await exportBufferOut(buf, fileName, '导出家校共育记录（Word）');
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '生成 Word 失败') }; }
+  });
+  /* 导出危机学生跟进记录（预警学生心理健康跟踪表）Word */
+  ipcMain.handle('track:exportDocx', async function (e, id) {
+    var rec = null;
+    (store.followRecords || []).forEach(function (r) { if (r && r.id === id) rec = r; });
+    if (!rec) return { ok: false, msg: '这条跟进记录不存在' };
+    try {
+      var buf = fillTrackDocx(rec);
+      var nm = safeFileName(rec.studentName || '学生');
+      var stamp = String(rec.date || ymd(new Date())).replace(/-/g, '');
+      var fileName = '预警学生心理健康跟踪表_' + nm + '_' + stamp + '.docx';
+      return await exportBufferOut(buf, fileName, '导出预警学生心理健康跟踪表（Word）');
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '生成 Word 失败') }; }
+  });
+  /* 自动台账：预览数据 / 导出 Excel */
+  ipcMain.handle('ledger:rows', function () { return { ok: true, cols: LEDGER_COLS, rows: buildLedgerRows() }; });
+  ipcMain.handle('ledger:export', async function () {
+    try {
+      var buf = buildLedgerXlsx();
+      var d = new Date();
+      var stamp = '' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '_' + pad(d.getHours()) + pad(d.getMinutes());
+      var out = await exportBufferOut(buf, '心理辅导台账_' + stamp + '.xlsx', '导出辅导台账（Excel）');
+      if (out.ok) out.count = (store.records || []).length;
+      return out;
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出台账失败') }; }
+  });
+
+  /* 记录编辑窗口通用：kind = record（辅导记录）/ home（家校共育记录）/ track（危机学生跟进） */
+  function editorListOf(kind) {
+    if (kind === 'home') { if (!Array.isArray(store.homeRecords)) store.homeRecords = []; return store.homeRecords; }
+    if (kind === 'track') { if (!Array.isArray(store.followRecords)) store.followRecords = []; return store.followRecords; }
+    if (!Array.isArray(store.records)) store.records = [];
+    return store.records;
+  }
   ipcMain.handle('record:editorOpen', function (e, payload) {
     payload = payload || {};
+    var kind = (payload.kind === 'home' || payload.kind === 'track') ? payload.kind : 'record';
     var mode = payload.mode === 'edit' ? 'edit' : 'new';
     var id = mode === 'edit' ? String(payload.id || '') : null;
     if (mode === 'edit') {
       var found = null;
-      (store.records || []).forEach(function (r) { if (r && r.id === id) found = r; });
-      if (!found) return { ok: false, msg: '这条辅导记录不存在' };
+      editorListOf(kind).forEach(function (r) { if (r && r.id === id) found = r; });
+      if (!found) return { ok: false, msg: kind === 'home' ? '这条家校共育记录不存在' : kind === 'track' ? '这条跟进记录不存在' : '这条辅导记录不存在' };
     }
     var data = (payload.data && typeof payload.data === 'object' && !Array.isArray(payload.data)) ? payload.data : {};
-    return openRecordEditorWindow({ mode: mode, id: id, data: JSON.parse(JSON.stringify(data)) });
+    if (mode === 'edit') data = found; /* 编辑：把已保存的记录（按 kind 对应数组）带进编辑窗口回填 */
+    return openRecordEditorWindow({ kind: kind, mode: mode, id: id, data: JSON.parse(JSON.stringify(data)) });
   });
   ipcMain.handle('record:editorInit', function () {
     if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
-    return { ok: true, mode: recordCtx.mode, id: recordCtx.id, data: recordCtx.data };
+    return { ok: true, kind: recordCtx.kind || 'record', mode: recordCtx.mode, id: recordCtx.id, data: recordCtx.data, levels: (store.settings.levels || []) };
   });
   ipcMain.handle('record:editorSave', function (e, payload) {
     if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
+    var kind = recordCtx.kind || 'record';
     var data = (payload && payload.data && typeof payload.data === 'object') ? payload.data : {};
-    var clean = normalizeRecordData(data);
+    var clean, list = editorListOf(kind);
+    if (kind === 'home') clean = normalizeHomeData(data);
+    else if (kind === 'track') clean = normalizeTrackData(data);
+    else clean = normalizeRecordData(data);
     if (!clean.studentName) return { ok: false, msg: '请填写学生姓名' };
-    if (!clean.date) return { ok: false, msg: '请选择辅导日期' };
-    if (!Array.isArray(store.records)) store.records = [];
+    if (!clean.date) return { ok: false, msg: kind === 'track' ? '请选择跟进日期' : (kind === 'home' ? '请选择日期' : '请选择辅导日期') };
     var nowIso = new Date().toISOString();
     var rec = null, editMode = recordCtx.mode === 'edit';
     if (editMode) {
-      store.records.forEach(function (r) { if (r && r.id === recordCtx.id) rec = r; });
-      if (!rec) return { ok: false, msg: '这条辅导记录不存在（可能已被删除）' };
+      list.forEach(function (r) { if (r && r.id === recordCtx.id) rec = r; });
+      if (!rec) return { ok: false, msg: '这条记录不存在（可能已被删除）' };
       Object.assign(rec, clean, { updatedAt: nowIso });
     } else {
       rec = Object.assign({}, clean, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), createdAt: nowIso, updatedAt: nowIso });
-      store.records.push(rec);
+      list.push(rec);
     }
     saveStore();
     broadcast();
-    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'save', mode: editMode ? 'edit' : 'new', id: rec.id, type: rec.type, studentName: rec.studentName }); } catch (err) {}
-    return { ok: true, id: rec.id, mode: editMode ? 'edit' : 'new', record: rec };
+    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'save', kind: kind, mode: editMode ? 'edit' : 'new', id: rec.id, type: rec.type, studentName: rec.studentName }); } catch (err) {}
+    return { ok: true, kind: kind, id: rec.id, mode: editMode ? 'edit' : 'new', record: rec };
   });
   ipcMain.handle('record:editorDelete', function () {
     if (!recordCtx || recordCtx.mode !== 'edit' || !recordCtx.id) return { ok: false, msg: '没有可删除的记录' };
-    var delId = recordCtx.id, hit = false;
-    store.records = (store.records || []).filter(function (r) { if (r && r.id === delId) { hit = true; return false; } return true; });
-    if (!hit) return { ok: false, msg: '这条辅导记录不存在（可能已被删除）' };
+    var kind = recordCtx.kind || 'record';
+    var delId = recordCtx.id, hit = false, list = editorListOf(kind);
+    var next = list.filter(function (r) { if (r && r.id === delId) { hit = true; return false; } return true; });
+    if (!hit) return { ok: false, msg: '这条记录不存在（可能已被删除）' };
+    if (kind === 'home') store.homeRecords = next;
+    else if (kind === 'track') store.followRecords = next;
+    else store.records = next;
     saveStore();
     broadcast();
-    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'delete', mode: 'edit', id: delId }); } catch (err) {}
+    try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'delete', kind: kind, mode: 'edit', id: delId }); } catch (err) {}
     return { ok: true, id: delId };
   });
   ipcMain.handle('record:editorClose', function () {
@@ -2166,6 +2825,8 @@ function registerIpc() {
       if (!Array.isArray(store.appointments)) store.appointments = [];
       if (!Array.isArray(store.pending)) store.pending = [];
       if (!Array.isArray(store.records)) store.records = [];
+      if (!Array.isArray(store.homeRecords)) store.homeRecords = [];
+      if (!Array.isArray(store.followRecords)) store.followRecords = [];
       store.settings.onboarded = true;
       saveStore();
       applyPinTop();

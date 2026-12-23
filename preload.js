@@ -23,6 +23,16 @@ contextBridge.exposeInMainWorld('api', {
   exportData: function () { return ipcRenderer.invoke('data:export'); },
   exportExcel: function () { return ipcRenderer.invoke('data:exportExcel'); },
   exportRecordDocx: function (id) { return ipcRenderer.invoke('record:exportDocx', id); },
+  exportHomeDocx: function (id) { return ipcRenderer.invoke('home:exportDocx', id); },
+  exportTrackDocx: function (id) { return ipcRenderer.invoke('track:exportDocx', id); },
+  getLedgerRows: function () { return ipcRenderer.invoke('ledger:rows'); },
+  exportLedger: function () { return ipcRenderer.invoke('ledger:export'); },
+  exportBlankTemplate: function (id) { return ipcRenderer.invoke('template:exportBlank', id); },
+  /* 工作台与入口 */
+  openWorkbench: function () { return ipcRenderer.invoke('workbench:open'); },
+  showMain: function () { ipcRenderer.send('app:show'); },
+  pickModuleDir: function () { return ipcRenderer.invoke('module:pickDir'); },
+  openModuleDir: function (dir) { return ipcRenderer.invoke('module:openDir', dir); },
   /* 辅导记录独立编辑窗口 */
   openRecordEditor: function (payload) { return ipcRenderer.invoke('record:editorOpen', payload); },
   recEditorInit: function () { return ipcRenderer.invoke('record:editorInit'); },

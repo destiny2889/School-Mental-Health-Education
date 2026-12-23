@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const root = path.resolve(__dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const dist = path.join(root, 'dist');
-const exeName = 'PsychConsultNote-Setup-' + pkg.version + '.exe';
+const exeName = '心理辅导预约便签_Setup_' + pkg.version + '.exe';
 const exePath = path.join(dist, exeName);
 if (!fs.existsSync(exePath)) {
   console.error('未找到安装包：' + exePath + '\n请先运行 electron-builder 打包。');

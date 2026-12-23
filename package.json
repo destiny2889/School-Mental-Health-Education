@@ -47,7 +47,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "PsychConsultNote-Setup-${version}.${ext}"
+      "artifactName": "心理辅导预约便签_Setup_${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
