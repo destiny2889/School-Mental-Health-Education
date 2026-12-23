@@ -1,7 +1,7 @@
 {
   "name": "psych-consult-note",
   "productName": "心理辅导预约便签",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "贴在桌面右侧的心理辅导预约便签：排期、提醒、续约、重复跟进、值班日、节假日与校历倒计时",
   "main": "main.js",
   "author": "心理辅导预约便签",
