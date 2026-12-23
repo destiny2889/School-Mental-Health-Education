@@ -2,6 +2,7 @@
   "name": "psych-consult-note",
   "productName": "心理辅导预约便签",
   "version": "1.9.0",
+  "releaseNotes": "新增心理辅导工作台：家校共育记录、危机学生跟进、自动台账；编辑窗口改为三套表单。",
   "description": "贴在桌面右侧的心理辅导预约便签：排期、提醒、续约、重复跟进、值班日、节假日与校历倒计时",
   "main": "main.js",
   "author": "心理辅导预约便签",
@@ -47,7 +48,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "artifactName": "心理辅导预约便签_Setup_${version}.${ext}"
+      "artifactName": "PsychConsultNote-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
