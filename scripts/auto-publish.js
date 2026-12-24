@@ -70,7 +70,8 @@ async function waitForGitHubRelease() {
   throw new Error('等待超时：GitHub 还没有 ' + tag + ' 的 exe 附件。请先到 GitHub Actions 手动运行一次 "Sync from Gitee"，再重新运行本脚本。');
 }
 
-function generateDocs(meta, pageUrl) {
+function generateDocs(meta, pageUrl, panCode) {
+  const code = panCode || '见分享页';
   const dir = path.join(root, 'gitee-release');
   const pubDate = meta.pubDate || new Date().toISOString().slice(0, 10);
   const exeName = 'PsychConsultNote-Setup-' + version + '.exe';
@@ -86,7 +87,7 @@ function generateDocs(meta, pageUrl) {
     '安装包：' + exeName + '（约 ' + (meta.size / 1024 / 1024).toFixed(1) + ' MB）',
     '',
     '一、下载',
-    '1. 国内（123 云盘）：' + (pageUrl || '[待填 123 云盘链接]') + ' 提取码：' + (process.env.PAN_CODE || '见分享页'),
+    '1. 国内（123 云盘）：' + (pageUrl || '[待填 123 云盘链接]') + ' 提取码：' + code,
     '2. GitHub 备用：' + ghPage,
     '3. 如果 123 云盘提示登录或限速，可改用 GitHub；两个地址是同一个安装包。',
     '',
@@ -133,7 +134,7 @@ function generateDocs(meta, pageUrl) {
     '',
     '## 下载',
     '',
-    '- **国内（123 云盘）**：' + (pageUrl || '[待填 123 云盘链接]'),
+    '- **国内（123 云盘）**：' + (pageUrl || '[待填 123 云盘链接]') + ' 提取码：' + code,
     '- **GitHub 备用**：' + ghPage,
     '- 文件名：`' + exeName + '`（约 ' + (meta.size / 1024 / 1024).toFixed(1) + ' MB，Windows x64）',
     '- 说明：Gitee 发行版单附件上限 100 MB，安装包本体不在 Gitee 附件里，请用上面的 123 云盘或 GitHub 地址。',
@@ -180,7 +181,7 @@ function generateDocs(meta, pageUrl) {
     '【心理辅导预约便签 v' + version + ' 安装包】',
     '',
     '适用：Windows x64（建议 Win10/11 64 位）',
-    '国内下载（123 云盘）：' + (pageUrl || '[待填 123 云盘链接]') + ' 提取码：' + (process.env.PAN_CODE || '见分享页'),
+    '国内下载（123 云盘）：' + (pageUrl || '[待填 123 云盘链接]') + ' 提取码：' + code,
     'GitHub 备用：' + 'https://github.com/' + repo + '/releases/tag/' + tag,
     '',
     '文件：' + exeName + '（约 ' + (meta.size / 1024 / 1024).toFixed(1) + ' MB）',
@@ -233,10 +234,12 @@ function generateDocs(meta, pageUrl) {
   log('[3/6] 生成 Gitee 版 update.json 与 SHA256SUMS.txt...');
   run('node', ['scripts/make-gitee-meta.js', tag]);
   const meta = JSON.parse(fs.readFileSync(path.join(root, 'gitee-release/update.json'), 'utf8'));
-  const pageUrl = fs.readFileSync(path.join(__dirname, 'gitee-page.txt'), 'utf8').trim().split(/\r?\n/)[0].trim();
+  const pageLines = fs.readFileSync(path.join(__dirname, 'gitee-page.txt'), 'utf8').trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const pageUrl = pageLines[0] || '';
+  const panCode = process.env.PAN_CODE || pageLines[1] || '';
 
   log('[4/6] 生成安装说明、发行版说明和小红书发货文案...');
-  const docs = generateDocs(meta, pageUrl);
+  const docs = generateDocs(meta, pageUrl, panCode);
 
   log('[5/6] 用 Gitee API 创建/更新发行版并上传 3 个小文件...');
   const token = getToken();
