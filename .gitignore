@@ -15,3 +15,8 @@ dist_*/
 Thumbs.db
 .DS_Store
 Desktop.ini
+
+# 发版自动化：本地令牌与生成的 Gitee 清单
+gitee-token.txt
+scripts/gitee-token.txt
+gitee-release/
