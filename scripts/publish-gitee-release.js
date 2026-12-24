@@ -99,6 +99,15 @@ async function createRelease(tag, name, body, token) {
   return r;
 }
 
+async function updateReleaseBody(rel, body, token) {
+  // Gitee v5 要求 PATCH 同时带 name 和 tag_name，否则返回 400
+  const r = await request('PATCH', API + '/releases/' + rel.id + '?access_token=' + encodeURIComponent(token),
+    JSON.stringify({ name: rel.name || ('心理辅导预约便签 ' + rel.tag_name), tag_name: rel.tag_name, body: body || '' }),
+    { 'Content-Type': 'application/json' });
+  console.log('  已更新发行版描述');
+  return r;
+}
+
 async function listAssets(releaseId, token) {
   const r = await request('GET', API + '/releases/' + releaseId + '/attach_files?access_token=' + encodeURIComponent(token));
   return Array.isArray(r) ? r : [];
@@ -114,7 +123,7 @@ async function uploadAsset(releaseId, filePath, token, force) {
   }
   if (old && force) {
     try {
-      await request('DELETE', API + '/releases/' + releaseId + '/assets/' + old.id + '?access_token=' + encodeURIComponent(token));
+      await request('DELETE', API + '/releases/' + releaseId + '/attach_files/' + old.id + '?access_token=' + encodeURIComponent(token));
       console.log('  已删除旧附件：' + name);
     } catch (e) {
       console.warn('  删除旧附件失败（继续尝试上传）：' + e.message);
@@ -135,6 +144,7 @@ async function publishGiteeRelease(opts) {
     console.log('Gitee 发行版已创建：' + opts.tag + ' (id=' + rel.id + ')');
   } else {
     console.log('Gitee 发行版已存在：' + opts.tag + ' (id=' + rel.id + ')');
+    if (opts.body) await updateReleaseBody(rel, opts.body, token);
   }
   for (const f of (opts.files || [])) {
     if (!fs.existsSync(f)) throw new Error('附件不存在：' + f);
