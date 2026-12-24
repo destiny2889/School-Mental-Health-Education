@@ -1,8 +1,8 @@
 {
   "name": "psych-consult-note",
   "productName": "心理辅导预约便签",
-  "version": "1.9.0",
-  "releaseNotes": "新增心理辅导工作台：家校共育记录、危机学生跟进、自动台账；编辑窗口改为三套表单。",
+  "version": "1.9.1",
+  "releaseNotes": "检查更新默认源改为 Gitee，国内网络下更稳定；老用户自动迁移更新地址，无需手动设置。覆盖安装即可沿用原有数据。",
   "description": "贴在桌面右侧的心理辅导预约便签：排期、提醒、续约、重复跟进、值班日、节假日与校历倒计时",
   "main": "main.js",
   "author": "心理辅导预约便签",

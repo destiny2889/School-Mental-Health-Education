@@ -36,6 +36,13 @@ let holidayLastAttempt = 0;
 /* 检查更新：运行时状态（不写入数据文件） */
 var updateState = { checking: false, downloading: false, progress: null, result: null, downloaded: null };
 var lastAutoUpdateTry = 0;
+/* 更新清单：默认走 Gitee（国内可访问；latest 永远指向最新发行版的同名附件），GitHub 仅作备用下载源 */
+const GITEE_FEED_URL = 'https://gitee.com/freedom2889/School-Mental-Health-Education/releases/download/latest/update.json';
+/* 旧版默认的 GitHub 更新源（仅用于老数据迁移，迁移后不再使用） */
+const LEGACY_FEED_URLS = [
+  'https://api.github.com/repos/destiny2889/School-Mental-Health-Education/releases/latest',
+  'https://github.com/destiny2889/School-Mental-Health-Education/releases/latest'
+];
 
 /* ------------------------------------------------------------------ 默认数据 */
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -66,7 +73,7 @@ function defaultStore() {
       /* 老师自建模块（接口预留）：每项为模块注册表中的一个模块定义，结构同内置模块 */
       customModules: [],
       /* 检查更新：更新清单地址（update.json / latest.yml / Releases 接口）、每天自动检查、忽略的版本 */
-      update: { feedUrl: 'https://api.github.com/repos/destiny2889/School-Mental-Health-Education/releases/latest', autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
+      update: { feedUrl: GITEE_FEED_URL, autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
       dutyDays: [1, 3, 4],
       dutyOverrides: {},
       slots: [
@@ -201,6 +208,8 @@ function loadStore() {
         merged.settings.fbSeeded = true;
         try { fs.writeFileSync(dataFile, JSON.stringify(merged, null, 2), 'utf8'); } catch (e0) {}
       }
+      /* 旧版默认更新源是 GitHub API，连不上 GitHub 时检查更新会失败；统一迁到 Gitee（老师自己填过的不动） */
+      if (ensureGiteeFeed(merged, raw)) { try { fs.writeFileSync(dataFile, JSON.stringify(merged, null, 2), 'utf8'); } catch (e6) {} }
       store = merged;
     } else {
       store = def;
@@ -220,6 +229,18 @@ function saveStore() {
     fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8');
     fs.renameSync(tmp, dataFile);
   } catch (e) { console.error('saveStore failed', e); }
+}
+/* 旧数据升级：把默认更新源从 GitHub 迁到 Gitee（只迁仍等于旧默认地址的；老师自己改过或清空过的不动） */
+function ensureGiteeFeed(target, raw) {
+  var st = target && target.settings;
+  if (!st) return false;
+  var u = st.update || (st.update = {});
+  if (u.feedMigrated) return false;
+  u.feedMigrated = true;
+  var rawU = raw && raw.settings && raw.settings.update;
+  var old = rawU ? String(rawU.feedUrl || '').trim().replace(/\/+$/, '') : '';
+  if (rawU && LEGACY_FEED_URLS.indexOf(old) >= 0) u.feedUrl = GITEE_FEED_URL;
+  return true;
 }
 /* 旧数据升级：把默认预警级别名称“一般/重点/特别”补成“一般预警/重点预警/特别预警”（只改仍是默认名的，老师改过的不动） */
 function ensureWarnLevelNames(target) {
