@@ -55,7 +55,7 @@ async function waitForGitHubRelease() {
   const url = 'https://api.github.com/repos/' + repo + '/releases/tags/' + encodeURIComponent(tag);
   const deadline = Date.now() + maxWaitMin * 60 * 1000;
   log('等待 GitHub Actions 自动打包出 ' + tag + '（最长 ' + maxWaitMin + ' 分钟，每 60 秒查一次）...');
-  while (Date.now() < deadline) {
+  while (true) {
     try {
       const rel = await getJson(url);
       if (rel && Array.isArray(rel.assets) && rel.assets.some(a => /\.exe$/i.test(a.name))) {
@@ -65,6 +65,7 @@ async function waitForGitHubRelease() {
     } catch (e) {
       log('  查询暂时失败（' + e.message + '），继续等待...');
     }
+    if (Date.now() >= deadline) break;
     await sleep(60000);
   }
   throw new Error('等待超时：GitHub 还没有 ' + tag + ' 的 exe 附件。请先到 GitHub Actions 手动运行一次 "Sync from Gitee"，再重新运行本脚本。');
