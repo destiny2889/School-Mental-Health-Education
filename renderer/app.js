@@ -1861,10 +1861,10 @@
       }
       case 'upd-example': {
         api.copyText(JSON.stringify({
-          version: '1.9.0',
+          version: '1.9.2',
           pubDate: '2026-12-25',
           notes: '1. 更新说明第一条\n2. 更新说明第二条',
-          url: 'https://你的域名或仓库/心理辅导预约便签_Setup_1.9.0.exe',
+          url: 'https://你的域名或仓库/PsychConsultNote-Setup-1.9.2.exe',
           pageUrl: 'https://你的发布页',
           sha256: '安装包文件的 SHA256（64 位十六进制，可用 certutil -hashfile 安装包.exe SHA256 计算）'
         }, null, 2));
