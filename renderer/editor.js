@@ -95,7 +95,7 @@
   ];
 
   var kind = 'record', mode = 'new', recId = null, data = {}, dirty = false, saving = false, confirmCb = null;
-  var levels = [];
+  var levels = [], students = [], classRoster = [];
   var root = $('#edRoot');
 
   function toast(msg) {
@@ -120,6 +120,7 @@
     var d = data;
     $all('#edRoot [data-rf]').forEach(function (el) {
       var k = el.getAttribute('data-rf'), v;
+      if (k === 'studentPick') return;
       if (k === 'sessionNo') v = Math.max(1, Math.min(999, parseInt(el.value, 10) || 1));
       else if (/^(scores|suicide\.score)$/.test(k)) {
         v = String(el.value || '').trim();
@@ -214,6 +215,31 @@
       '<span class="efl">其他说明 <span class="opt">选“其他”时填写</span></span>' +
       '<input class="ed-inp" data-rf="' + inputKey + '" value="' + esc(data[inputKey] || '') + '" placeholder="' + esc(ph || '') + '" maxlength="50"></div>';
   }
+  function studentPicker() {
+    if (!students || !students.length) return '';
+    return '<select class="ed-inp" data-rf="studentPick"><option value="">— 从学生名单选择（自动填写学号 / 班级 / 班主任）—</option>' +
+      students.map(function (s) {
+        var nm = String(s.studentNo || '') + (s.name ? ' · ' + s.name : '') + (s.cls ? '（' + s.cls + '）' : '');
+        return '<option value="' + esc(s.studentNo || '') + '">' + esc(nm) + '</option>';
+      }).join('') + '</select>';
+  }
+  function applyStudentPick(no) {
+    var stu = null;
+    students.forEach(function (s) { if (s && String(s.studentNo || '') === String(no || '')) stu = s; });
+    if (!stu) return;
+    var head = '';
+    classRoster.forEach(function (r) { if (r && r.clsFull === stu.cls) head = r.headTeacher || ''; });
+    data.studentNo = stu.studentNo || '';
+    /* 软件内统一以学号作为学生身份名称，姓名保存在学生信息里便于搜索 */
+    data.studentName = stu.studentNo || '';
+    data.gender = stu.gender || data.gender;
+    data.cls = stu.cls || '';
+    if (stu.health) data.health = stu.health;
+    if (head) data.headTeacher = head;
+    dirty = true;
+    render();
+    toast('已带入学号 ' + (stu.studentNo || '') + (stu.name ? '（' + stu.name + '）' : '') + ' 的信息');
+  }
   function endBar() {
     return '<div class="ed-end"><span class="ed-hint">提示：按 Ctrl + S 可直接保存；保存后窗口自动关闭并回到原页面。</span><span class="sp"></span>' +
       '<button type="button" class="btn gho" data-act="cancel">取消</button>' +
@@ -256,10 +282,11 @@
 
     /* 基本信息 */
     h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>基本信息</h3><div class="ed-grid">';
-    h += ef('姓名 <b class="req">*</b>', inp('studentName', '学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
+    h += ef('从学生名单选择 <span class="opt">选填，自动填写学号/班级/班主任</span>', studentPicker(), 'full');
+    h += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
     h += ef('性别', genderSelect());
     h += ef('年龄', inp('age', '如 14', ' maxlength="6" inputmode="numeric"'));
-    h += ef('班级', inp('cls', '如 七年级3班', ' maxlength="20"'));
+    h += ef('班级', inp('cls', '如 2026级3班', ' maxlength="20"'));
     h += ef('班主任', inp('headTeacher', '班主任姓名', ' maxlength="20"'));
     h += ef('健康状况', inp('health', '如 良好 / 需关注', ' maxlength="30"'));
     h += ef('辅导老师', inp('counselor', '辅导老师姓名', ' maxlength="20"'));
@@ -316,10 +343,11 @@
     h += '<div class="ed-tip"><span>家校共育记录卡：记录家长、班主任与心理老师共同参与的情况叙述、原因分析、共育过程与共育效果；保存后可按《家校共育记录卡》模板导出 Word（一页）。</span></div>';
 
     h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>基本信息</h3><div class="ed-grid">';
-    h += ef('姓名（学生） <b class="req">*</b>', inp('studentName', '学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
+    h += ef('从学生名单选择 <span class="opt">选填</span>', studentPicker(), 'full');
+    h += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
     h += ef('性别', genderSelect());
     h += ef('年龄', inp('age', '如 14', ' maxlength="6" inputmode="numeric"'));
-    h += ef('班级', inp('cls', '如 七年级3班', ' maxlength="20"'));
+    h += ef('班级', inp('cls', '如 2026级3班', ' maxlength="20"'));
     h += ef('班主任', inp('headTeacher', '班主任姓名', ' maxlength="20"'));
     h += ef('健康状况', inp('health', '如 良好 / 需关注', ' maxlength="30"'));
     h += ef('辅导老师', inp('counselor', '辅导老师姓名', ' maxlength="20"'));
@@ -364,10 +392,11 @@
     h += '<div class="ed-tip"><span>联席会议记录表：学校、家长、班主任、心理老师等联合会议时填写；出席人员没出席的写“无”。保存后可导出 Word。</span></div>';
 
     h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>学生基本信息</h3><div class="ed-grid">';
-    h += ef('姓名 <b class="req">*</b>', inp('studentName', '学生姓名', ' maxlength="20"'), '', 'studentName');
+    h += ef('从学生名单选择 <span class="opt">选填</span>', studentPicker(), 'full');
+    h += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名', ' maxlength="20"'), '', 'studentName');
     h += ef('性别', genderSelect());
     h += ef('年龄', inp('age', '如 14', ' maxlength="6" inputmode="numeric"'));
-    h += ef('班级', inp('cls', '如 七年级3班（导出时自动拆成“七 级 3 班”）', ' maxlength="20"'));
+    h += ef('班级', inp('cls', '如 2026级3班（导出时自动拆成年级与班号）', ' maxlength="20"'));
     h += ef('会议日期 <b class="req">*</b>', '<input type="date" class="ed-inp" data-rf="date" value="' + esc(data.date || '') + '">', '', 'date');
     h += ef('会议时间', timerow(), 'w2');
     h += ef('会议地点', inp('location', '如 行政楼二楼会议室', ' maxlength="40"'));
@@ -410,8 +439,9 @@
     h += '<div class="ed-tip warn"><span>预警学生心理健康跟踪表：确认学生存在危机情况后定期跟进时使用。本表含自伤、轻生等敏感信息，只保存在本机，请妥善保管；导出后学生签名、访谈教师签名两栏保留横线，打印后手签。</span></div>';
 
     h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>基本信息</h3><div class="ed-grid">';
-    h += ef('姓名 <b class="req">*</b>', inp('studentName', '学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
-    h += ef('班级', inp('cls', '如 九年级1班', ' maxlength="20"'));
+    h += ef('从学生名单选择 <span class="opt">选填</span>', studentPicker(), 'full');
+    h += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
+    h += ef('班级', inp('cls', '如 2026级3班', ' maxlength="20"'));
     h += ef('跟进日期 <b class="req">*</b>', '<input type="date" class="ed-inp" data-rf="date" value="' + esc(data.date || '') + '">', '', 'date');
     h += '</div></section>';
 
@@ -529,6 +559,7 @@
     if (!t || !t.classList || !t.classList.contains('ed-inp')) return;
     markDirty();
     var k = t.getAttribute('data-rf');
+    if (k === 'studentPick') { if (t.value) applyStudentPick(t.value); return; }
     if (k === 'start' || k === 'end') {
       var st = root.querySelector('[data-rf="start"]'), en = root.querySelector('[data-rf="end"]'), du = root.querySelector('[data-rf="duration"]');
       if (st && en && du && !du.value.trim() && /^\d{1,2}:\d{2}$/.test(st.value) && /^\d{1,2}:\d{2}$/.test(en.value)) {
@@ -672,6 +703,8 @@
   function applyInit(init) {
     kind = (init.kind === 'home' || init.kind === 'track') ? init.kind : 'record';
     levels = Array.isArray(init.levels) ? init.levels : [];
+    students = Array.isArray(init.students) ? init.students : [];
+    classRoster = Array.isArray(init.classRoster) ? init.classRoster : [];
     mode = init.mode === 'edit' ? 'edit' : 'new';
     recId = init.id || null;
     data = mergeDef(defaultsFor(kind), init.data || {});
