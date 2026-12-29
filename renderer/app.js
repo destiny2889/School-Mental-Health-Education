@@ -121,12 +121,22 @@
     { id: 'apt', name: '辅导预约', dir: true },
     { id: 'tt', name: '心育课课程表', dir: false },
     { id: 'rec', name: '辅导记录', dir: true },
+    { id: 'students', name: '用户管理', dir: true },
+    { id: 'feedback', name: '班主任/科任老师反馈', dir: true },
     { id: 'home', name: '家校共育记录', dir: true },
     { id: 'crisis', name: '危机干预记录', dir: true },
     { id: 'follow', name: '危机学生跟进', dir: true },
     { id: 'warn', name: '预警学生名单', dir: true },
     { id: 'survey', name: '心理普查数据', dir: true }
   ];
+  function orderedWbModules() {
+    var map = {}, out = [];
+    WB_MODULES.forEach(function (m) { map[m.id] = m; });
+    var order = (S.settings && Array.isArray(S.settings.navOrder)) ? S.settings.navOrder : [];
+    order.forEach(function (id) { if (map[id]) { out.push(map[id]); delete map[id]; } });
+    Object.keys(map).forEach(function (id) { out.push(map[id]); });
+    return out;
+  }
   function navName(id) {
     var nn = (S.settings && S.settings.navNames) || {};
     var m = null; WB_MODULES.forEach(function (x) { if (x.id === id) m = x; });
@@ -174,7 +184,7 @@
     help: [{ id: 'active', label: '主动求助' }, { id: 'teacher', label: '老师转介' }, { id: 'classmate', label: '同学转介' }, { id: 'parent', label: '家长转介' }, { id: 'other', label: '其他' }],
     problems: [{ id: 'academic', label: '学业困惑' }, { id: 'adolescent', label: '青春期烦恼' }, { id: 'emotion', label: '情绪困惑' }, { id: 'interpersonal', label: '人际交往' }, { id: 'adaptation', label: '适应问题' }, { id: 'family', label: '家庭关系' }, { id: 'behavior', label: '行为习惯' }, { id: 'crisis', label: '危机干预' }, { id: 'sleep', label: '睡眠问题' }, { id: 'career', label: '升学择业' }, { id: 'personality', label: '个性发展' }, { id: 'teacherStudent', label: '师生关系' }, { id: 'anxiety', label: '焦虑倾向' }, { id: 'depression', label: '抑郁倾向' }, { id: 'other', label: '其他' }],
     severity: [{ id: 'general', label: '一般心理问题' }, { id: 'serious', label: '严重心理问题' }, { id: 'neurosis', label: '神经症' }, { id: 'mental', label: '精神类障碍' }],
-    situation: [{ id: 'normal', label: '一般情况' }, { id: 'disorder', label: '符合心理障碍' }, { id: 'urgent', label: '紧急情况' }, { id: 'danger', label: '危险情况' }],
+    situation: [{ id: 'normal', label: '一般情况' }, { id: 'urgent', label: '紧急情况' }, { id: 'danger', label: '危险情况' }],
     advice: [{ id: 'end', label: '结束辅导' }, { id: 'continue', label: '继续辅导' }, { id: 'observe', label: '追踪观察' }, { id: 'refer', label: '转介' }]
   };
   function recOptLabel(group, id) {
@@ -1172,12 +1182,14 @@
 
     /* 10.9 工作台与入口（改名 / 数据文件夹 / 模板库） */
     htm += '<div class="sec-t">工作台与入口</div>';
-    htm += '<div class="setrow"><div class="grow1"><div class="sl">心理辅导工作台</div><div class="sd">在独立的大窗口里集中使用 8 个入口：辅导预约、心育课课程表、辅导记录、家校共育记录、危机干预记录、危机学生跟进、预警学生名单、心理普查数据（部分板块将分阶段接入）。</div></div><button class="btn sm pri" data-act="open-workbench">打开工作台</button></div>';
-    htm += '<div class="setrow" style="display:block"><div class="sl">入口名称</div><div class="sd" style="margin-top:2px">可以直接改入口的名字（留空恢复默认），改完立即生效</div><div class="navname-grid">';
-    WB_MODULES.forEach(function (m) {
-      htm += '<label class="navname-it"><span>' + esc(m.name) + '</span><input class="inp" data-nav-name="' + m.id + '" value="' + esc(navName(m.id)) + '" maxlength="12"></label>';
+    htm += '<div class="setrow"><div class="grow1"><div class="sl">心理辅导工作台</div><div class="sd">在独立的大窗口里集中使用 10 个入口：辅导预约、心育课课程表、辅导记录、用户管理、班主任/科任老师反馈、家校共育记录、危机干预记录、危机学生跟进、预警学生名单、心理普查数据。顺序可拖动或点小箭头调整，名称可直接改。</div></div><button class="btn sm pri" data-act="open-workbench">打开工作台</button></div>';
+    htm += '<div class="setrow" style="display:block"><div class="sl">入口顺序与名称</div><div class="sd" style="margin-top:2px">↑↓ 调顺序（也可在工作台左侧「调整排序 / 改名」里拖动），直接改名字（留空恢复默认），改完立即生效</div><div class="navname-grid">';
+    orderedWbModules().forEach(function (m, ix, arr) {
+      htm += '<label class="navname-it"><span>' + esc(m.name) + '</span><div style="display:flex;gap:4px;align-items:center"><input class="inp" style="flex:1;min-width:0" data-nav-name="' + m.id + '" value="' + esc(navName(m.id)) + '" maxlength="12">' +
+        '<button class="btn sm gho" data-act="nav-order" data-id="' + m.id + '" data-dir="up"' + (ix === 0 ? ' disabled' : '') + ' title="上移" style="padding:0 5px;font-size:10px;opacity:.65">↑</button>' +
+        '<button class="btn sm gho" data-act="nav-order" data-id="' + m.id + '" data-dir="down"' + (ix === arr.length - 1 ? ' disabled' : '') + ' title="下移" style="padding:0 5px;font-size:10px;opacity:.65">↓</button></div></label>';
     });
-    htm += '</div></div>';
+    htm += '</div><div style="margin-top:8px"><button class="btn sm gho" data-act="nav-order-reset">恢复默认顺序</button></div></div>';
     htm += '<div class="setrow" style="display:block"><div class="sl">本地数据库文件夹</div><div class="sd" style="margin-top:2px">各入口的本地数据可各自指定存放文件夹（心育课课程表共用预约数据，不单独设置）；未设置时用默认数据目录。路径立即保存，对应板块开放后按此文件夹读写。</div>';
     var dirs = moduleDirs();
     WB_MODULES.filter(function (m) { return m.dir; }).forEach(function (m) {
@@ -1861,10 +1873,10 @@
       }
       case 'upd-example': {
         api.copyText(JSON.stringify({
-          version: '1.9.2',
+          version: '2.0.0',
           pubDate: '2026-12-25',
           notes: '1. 更新说明第一条\n2. 更新说明第二条',
-          url: 'https://你的域名或仓库/PsychConsultNote-Setup-1.9.2.exe',
+          url: 'https://你的域名或仓库/PsychConsultNote-Setup-2.0.0.exe',
           pageUrl: 'https://你的发布页',
           sha256: '安装包文件的 SHA256（64 位十六进制，可用 certutil -hashfile 安装包.exe SHA256 计算）'
         }, null, 2));
@@ -2124,6 +2136,26 @@
       }
       case 'theme-mode': {
         api.setTheme({ mode: ds.v }).then(function (res) { if (res && res.theme) THEME = res.theme; renderSettings(); });
+        break;
+      }
+
+      /* 设置：工作台入口顺序 */
+      case 'nav-order': {
+        var order = orderedWbModules().map(function (m) { return m.id; });
+        var ix = order.indexOf(ds.id), dx = ds.dir === 'up' ? -1 : 1;
+        if (ix >= 0 && order[ix + dx]) {
+          var t0 = order[ix]; order[ix] = order[ix + dx]; order[ix + dx] = t0;
+          S.settings.navOrder = order;
+          persist({ settings: { navOrder: order } });
+          renderSettings();
+        }
+        break;
+      }
+      case 'nav-order-reset': {
+        var defOrder = WB_MODULES.map(function (m) { return m.id; });
+        S.settings.navOrder = defOrder;
+        persist({ settings: { navOrder: defOrder } });
+        renderSettings(); toast('已恢复默认顺序');
         break;
       }
 

@@ -20,7 +20,7 @@ var TEMPLATES = [
   { id: 'record-follow', file: 'record-follow.docx', name: '心理辅导追踪记录卡（跟进）', group: '辅导记录' },
   { id: 'family-school', file: 'family-school.docx', name: '家校共育记录卡', group: '家校共育' },
   { id: 'joint-meeting', file: 'joint-meeting.docx', name: '联席会议记录表', group: '家校共育' },
-  { id: 'crisis-interview', file: 'crisis-interview.docx', name: '心理评估访谈记录表', group: '危机干预' },
+  { id: 'crisis-interview', file: 'crisis-interview.docx', name: '学生心理危机评估访谈记录表', group: '危机干预' },
   { id: 'crisis-register', file: 'crisis-register.docx', name: '学生心理危机预警登记表', group: '危机干预' },
   { id: 'crisis-follow', file: 'crisis-follow.docx', name: '预警学生心理健康跟踪表', group: '危机学生跟进' },
   { id: 'teacher-feedback', file: 'teacher-feedback.docx', name: '班主任/科任老师反馈记录', group: '教师反馈' }
@@ -66,6 +66,9 @@ function defaultStore() {
     classRoster: [],
     /* 班主任/科任老师反馈：按《班主任+科任老师反馈.docx》填写 */
     teacherFeedback: [],
+    /* 第四期：学生心理危机评估访谈记录表（每生一份，首次预警生成）、学生心理危机预警登记表（每生一份，汇总追加） */
+    crisisInterviews: [],
+    crisisRegisters: [],
     settings: {
       onboarded: false,
       /* 窗口是否始终置顶（默认开启）；与是否显示在任务栏分开控制 */
@@ -76,11 +79,17 @@ function defaultStore() {
       signature: { name: '', show: true },
       /* 反馈邮箱：用于一键打开邮件客户端，可随时在设置里改 */
       feedbackEmail: 'trans-am-ex@foxmail.com',
-      /* 工作台入口：名称覆盖（只存改过的）与各入口的本地数据文件夹（未设置则用默认数据目录） */
+      /* 工作台入口：顺序、名称覆盖（只存改过的）与各入口的本地数据文件夹（未设置则用默认数据目录） */
+      navOrder: ['apt', 'tt', 'rec', 'students', 'feedback', 'home', 'crisis', 'follow', 'warn', 'survey'],
       navNames: {},
       moduleDirs: {},
       /* 老师自建模块（接口预留）：每项为模块注册表中的一个模块定义，结构同内置模块 */
       customModules: [],
+      /* 年级升级与毕业状态（按数字年级，如 2026级 → 七年级 / 在校） */
+      gradeMap: {},
+      lastUpgradeSchoolYear: '',
+      /* 表单 / 表格板块自由组合与删除（保留新增板块接口，见 SECTION_REGISTRY） */
+      sectionLayouts: {},
       /* 检查更新：更新清单地址（update.json / latest.yml / Releases 接口）、每天自动检查、忽略的版本 */
       update: { feedUrl: GITEE_FEED_URL, autoCheck: true, skippedVersion: '', lastCheckAt: 0 },
       dutyDays: [1, 3, 4],
@@ -215,6 +224,8 @@ function loadStore() {
       if (raw && typeof raw.studentImportNote === 'string') merged.studentImportNote = raw.studentImportNote;
       if (raw && Array.isArray(raw.classRoster)) merged.classRoster = raw.classRoster;
       if (raw && Array.isArray(raw.teacherFeedback)) merged.teacherFeedback = raw.teacherFeedback;
+      if (raw && Array.isArray(raw.crisisInterviews)) merged.crisisInterviews = raw.crisisInterviews;
+      if (raw && Array.isArray(raw.crisisRegisters)) merged.crisisRegisters = raw.crisisRegisters;
       /* 旧数据里反馈邮箱是空字符串的，补上默认反馈邮箱（只补一次；之后老师手动清空不会再被填回） */
       if (raw && raw.settings && raw.settings.feedbackEmail === '' && !raw.settings.fbSeeded) {
         merged.settings.feedbackEmail = def.settings.feedbackEmail;
@@ -233,7 +244,27 @@ function loadStore() {
   }
   if (ensureNoneLevel(store)) { try { saveStore(); } catch (e4) {} }
   if (ensureWarnLevelNames(store)) { try { saveStore(); } catch (e5) {} }
+  if (ensureFourthStore(store)) { try { saveStore(); } catch (e7) {} }
   if (seedBuiltinHolidays(store)) { try { saveStore(); } catch (e3) {} }
+}
+/* 第四期旧数据升级：补导航顺序（保留老师自建模块）、年级映射、板块布局，不覆盖已有设置 */
+function ensureFourthStore(target) {
+  var st = target && target.settings;
+  if (!st) return false;
+  var changed = false;
+  var defOrder = defaultStore().settings.navOrder;
+  if (!Array.isArray(st.navOrder) || !st.navOrder.length) {
+    st.navOrder = defOrder.slice(); changed = true;
+  } else {
+    var out = st.navOrder.filter(function (id) { return defOrder.indexOf(id) >= 0; });
+    defOrder.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    if (out.length !== st.navOrder.length || out.join('|') !== st.navOrder.join('|')) { st.navOrder = out; changed = true; }
+  }
+  if (!st.gradeMap || typeof st.gradeMap !== 'object') { st.gradeMap = {}; changed = true; }
+  if (!st.sectionLayouts || typeof st.sectionLayouts !== 'object') { st.sectionLayouts = {}; changed = true; }
+  if (!Array.isArray(target.crisisInterviews)) { target.crisisInterviews = []; changed = true; }
+  if (!Array.isArray(target.crisisRegisters)) { target.crisisRegisters = []; changed = true; }
+  return changed;
 }
 function saveStore() {
   try {
@@ -575,7 +606,7 @@ var RECORD_OPT_IDS = {
   help: ['active', 'teacher', 'classmate', 'parent', 'other'],
   problems: ['academic', 'adolescent', 'emotion', 'interpersonal', 'adaptation', 'family', 'behavior', 'crisis', 'sleep', 'career', 'personality', 'teacherStudent', 'anxiety', 'depression', 'other'],
   severity: ['general', 'serious', 'neurosis', 'mental'],
-  situation: ['normal', 'disorder', 'urgent', 'danger'],
+  situation: ['normal', 'urgent', 'danger'],
   advice: ['end', 'continue', 'observe', 'refer']
 };
 /* 家校共育记录（家校共育记录卡 / 联席会议记录表）选项白名单 */
@@ -653,20 +684,24 @@ function normalizeRecordData(src) {
   function ymdOk(v) { return isYmd(v); }
   function hmOk(v) { return isHm(v); }
   var out = {
-    type: src.type === 'follow' ? 'follow' : 'first',
+    type: (src.type === 'follow' || (parseInt(src.sessionNo, 10) || 1) > 1) ? 'follow' : 'first',
     studentName: s('studentName', 30),
     studentNo: s('studentNo', 40),
     gender: src.gender === '男' ? '男' : '女',
     age: s('age', 10),
+    gradeNo: s('gradeNo', 20),
+    gradeName: s('gradeName', 20),
     cls: s('cls', 30),
     headTeacher: s('headTeacher', 30),
     health: s('health', 40),
     counselor: s('counselor', 30),
     date: ymdOk(src.date) ? src.date : '',
+    slotId: s('slotId', 20),
     slotName: s('slotName', 20),
     start: hmOk(src.start) ? src.start : '',
     end: hmOk(src.end) ? src.end : '',
     duration: s('duration', 20),
+    durationMin: src.durationMin === '' || src.durationMin == null ? '' : Math.max(1, Math.min(600, parseInt(src.durationMin, 10) || '')),
     sessionNo: Math.max(1, Math.min(999, parseInt(src.sessionNo, 10) || 1)),
     identity: pickRecOpt('identity', src.identity || 'student') || 'student',
     identityOther: s('identityOther', 60),
@@ -719,6 +754,8 @@ function normalizeHomeData(src) {
     studentNo: s('studentNo', 40),
     gender: src.gender === '男' ? '男' : '女',
     age: s('age', 10),
+    gradeNo: s('gradeNo', 20),
+    gradeName: s('gradeName', 20),
     cls: s('cls', 30),
     headTeacher: s('headTeacher', 30),
     health: s('health', 40),
@@ -1663,6 +1700,60 @@ function docxFillBody(tplFile, rows, minRows, compMin) {
   docEntry.data = Buffer.from(xml, 'utf8');
   return xlsxZip(files);
 }
+/* 多表格 docx 回填 + 动态增行（用于《学生心理危机预警登记表》表0 + 续表，以及超 4 行自动追加） */
+function docxFillTables(tplFile, specs, compMin) {
+  var tplPath = path.join(__dirname, 'assets', 'templates', tplFile);
+  var files = xlsxUnzip(fs.readFileSync(tplPath));
+  var docEntry = null;
+  files.forEach(function (f) { if (f.name === 'word/document.xml') docEntry = f; });
+  if (!docEntry) throw new Error('模板缺少 word/document.xml');
+  var xml = docEntry.data.toString('utf8');
+  var ti = -1;
+  var trRe = /<w:tr(?:\s[^>]*)?>[\s\S]*?<\/w:tr>/g;
+  function expandAt(tblXml, at, count) {
+    if (!(count > 0)) return tblXml;
+    var target = null, k = 0;
+    tblXml = tblXml.replace(trRe, function (rowXml) { if (k++ === at) target = rowXml; return rowXml; });
+    if (!target) return tblXml;
+    var extra = '', n = 0;
+    while (n++ < count) extra += target;
+    k = 0;
+    return tblXml.replace(trRe, function (rowXml) { return rowXml + (k++ === at ? extra : ''); });
+  }
+  function compress(tblXml) {
+    return tblXml.replace(/<w:trHeight\s+w:val="(\d+)"\s*\/>/g, function (all, v) {
+      v = +v; return v >= compMin ? '<w:trHeight w:val="' + Math.round(v * 0.85) + '"/>' : all;
+    });
+  }
+  xml = xml.replace(/<w:tbl(?:\s[^>]*)?>[\s\S]*?<\/w:tbl>/g, function (tblXml) {
+    ti++;
+    var spec = specs[ti];
+    if (!spec) return tblXml;
+    (spec.expand || []).slice().sort(function (a, b) { return b.at - a.at; }).forEach(function (ex) {
+      tblXml = expandAt(tblXml, ex.at, ex.count);
+    });
+    var rows = spec.rows || {}, ri = -1;
+    var newTbl = tblXml.replace(trRe, function (rowXml) {
+      ri++;
+      var rm = rows[ri]; if (!rm) return rowXml;
+      var ci = -1;
+      return rowXml.replace(/<w:tc(?:\s[^>]*)?>[\s\S]*?<\/w:tc>/g, function (cellXml) {
+        ci++;
+        if (!Object.prototype.hasOwnProperty.call(rm, ci)) return cellXml;
+        var val = rm[ci];
+        if (typeof val === 'function') { var fv = val; val = fv(docxCellText(cellXml)); return docxSetCell(cellXml, val, fv.small ? 18 : 21); }
+        return docxSetCell(cellXml, val);
+      });
+    });
+    if (spec.minRows && ri < spec.minRows) throw new Error('模板结构与预期不一致（' + tplFile + ' 表' + ti + '）');
+    return compMin ? compress(newTbl) : newTbl;
+  });
+  xml = xml.replace(/(<\/w:tbl>\s*)<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>/, function (all, head) {
+    return head + '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:snapToGrid w:val="0"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  });
+  docEntry.data = Buffer.from(xml, 'utf8');
+  return xlsxZip(files);
+}
 /* 把单元格里的 □ 勾成 √（用于联席会议记录表这类自带方框的模板） */
 function docxTick(old) { return String(old || '').replace(/[□☐]/g, '√'); }
 function docxTickOther(old, other) {
@@ -1673,7 +1764,8 @@ function docxTickOther(old, other) {
 }
 /* 按学校模板（assets/templates/record-first.docx / record-follow.docx）生成回填好的 Word */
 function fillRecordDocx(rec) {
-  var isFollow = rec.type === 'follow';
+  /* 合并卡后按咨询次数决定模板：第 1 次用首次记录卡模板，第 2 次及以后用追踪跟进卡模板；旧数据仍按 type 兼容 */
+  var isFollow = rec.type === 'follow' || (parseInt(rec.sessionNo, 10) || 1) > 1;
   var tpl = isFollow ? 'record-follow.docx' : 'record-first.docx';
   var dp = String(rec.date || '').split('-');
   var Y = dp[0] || '', M = dp[1] ? String(+dp[1]) : '', D = dp[2] ? String(+dp[2]) : '';
@@ -1682,7 +1774,8 @@ function fillRecordDocx(rec) {
   function tpart(t, i) { var p = String(t || '').split(':'); return p[i] || ''; }
   var rows = {};
   var name = rec.studentName || '', gender = rec.gender || '', age = rec.age || '', cls = rec.cls || '';
-  var headTeacher = rec.headTeacher || '', health = rec.health || '', counselor = rec.counselor || '', duration = rec.duration || '';
+  var headTeacher = rec.headTeacher || '', health = rec.health || '', counselor = rec.counselor || '';
+  var duration = rec.duration || (rec.durationMin ? rec.durationMin + '分钟' : '');
   var sessionNo = rec.sessionNo || 1;
   var identity = (function () { var a = [rec.identity || 'student']; return a; })();
   var method = [rec.method || 'face'];
@@ -1836,6 +1929,155 @@ function splitClsText(cls) {
   return { grade: '', cls: cls };
 }
 function hmPart(t, i) { var p = String(t || '').split(':'); return p[i] || ''; }
+
+/* ============================================================== 第四期：年级 / 班主任 / 家长 / 板块接口 公共函数 */
+function gradeDisplay(gradeNo, gradeName) {
+  gradeNo = String(gradeNo || '').trim();
+  gradeName = String(gradeName || '').trim();
+  if (gradeNo && gradeName) return gradeName + '（' + gradeNo + '）';
+  return gradeNo || gradeName || '';
+}
+function parseGradeText(txt) {
+  var s = String(txt || '').trim();
+  var m = s.match(/^(.+?)（(\d{4}级)）$/);
+  if (m) return { gradeName: m[1].trim(), gradeNo: m[2].trim() };
+  var n = s.match(/(\d{4}级)/);
+  return { gradeName: n ? s.replace(n[1], '').replace(/[（）()]/g, '').trim() : s, gradeNo: n ? n[1] : '' };
+}
+function gradeInfoOf(gradeNo) {
+  gradeNo = String(gradeNo || '').trim();
+  if (!gradeNo) return { gradeNo: '', gradeName: '', status: '在校' };
+  var gm = (store && store.settings && store.settings.gradeMap) || {};
+  if (gm[gradeNo]) return { gradeNo: gradeNo, gradeName: String(gm[gradeNo].gradeName || ''), status: String(gm[gradeNo].status || '在校') };
+  var rosterList = (store && store.classRoster) || [];
+  for (var i = 0; i < rosterList.length; i++) {
+    if (rosterList[i] && String(rosterList[i].gradeNo || '') === gradeNo) {
+      var gname = String(rosterList[i].gradeName || '');
+      if (!gname) gname = expectedGradeOf(gradeNo, '').to || '';
+      return { gradeNo: gradeNo, gradeName: gname, status: '在校' };
+    }
+  }
+  return { gradeNo: gradeNo, gradeName: expectedGradeOf(gradeNo, '').to || '', status: '在校' };
+}
+function gradeNoOfClass(clsFull) {
+  clsFull = String(clsFull || '').trim();
+  var list = (store && store.classRoster) || [];
+  for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].clsFull || '') === clsFull && list[i].gradeNo) return String(list[i].gradeNo);
+  var m = clsFull.match(/(\d{4}级)/);
+  if (m) return m[1];
+  var s = (store && store.students) || [];
+  for (var j = 0; j < s.length; j++) if (s[j] && String(s[j].cls || '') === clsFull && s[j].grade) return String(s[j].grade);
+  return '';
+}
+function rosterItemOf(gradeNo, cls) {
+  var list = (store && store.classRoster) || [];
+  var clsFull = String(gradeNo || '') + String(cls || '');
+  for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].clsFull || '') === clsFull) return list[i];
+  for (var k = 0; k < list.length; k++) {
+    if (list[k] && String(list[k].gradeNo || '') === String(gradeNo || '') && String(list[k].cls || '') === String(cls || '')) return list[k];
+  }
+  return null;
+}
+/* 班主任取值优先级：名单里的「目前代班主任」→「班主任」 */
+function headTeacherOf(gradeNo, cls) {
+  var it = rosterItemOf(gradeNo, cls);
+  if (!it) return '';
+  return String(it.substituteHeadTeacher || '').trim() || String(it.headTeacher || '').trim();
+}
+/* 花名册只有「家庭联系人①/②」，没有“父/母”标签：按 ①→父、②→母 先带入，允许手动改 */
+function splitContact(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return { name: '', phone: '' };
+  var pm = s.match(/^(.+?)\s*[:：]\s*(\d[\d\s\-+]{6,})$/);
+  if (pm) return { name: pm[1].trim(), phone: pm[2].trim() };
+  var m = s.match(/^(.+?)\s+(\d[\d\s\-+]{6,})$/);
+  if (m) return { name: m[1].trim(), phone: m[2].trim() };
+  if (/^\d[\d\s\-+]{6,}$/.test(s)) return { name: '', phone: s };
+  return { name: s, phone: '' };
+}
+function parentContactOf(studentNo) {
+  var stu = studentOf(studentNo);
+  var c1 = splitContact(stu && stu.contact1), c2 = splitContact(stu && stu.contact2);
+  return {
+    father: [c1.name, c1.phone].filter(Boolean).join(' '),
+    mother: [c2.name, c2.phone].filter(Boolean).join(' '),
+    contact1: String((stu && stu.contact1) || ''),
+    contact2: String((stu && stu.contact2) || '')
+  };
+}
+function warnLevelIds() {
+  var lv = (store && store.settings && store.settings.levels) || [];
+  return lv.filter(function (x) { return x && x.id && x.id !== 'none'; }).map(function (x) { return x.id; });
+}
+function isWarnLevelId(id) { return !!id && warnLevelIds().indexOf(id) >= 0; }
+function studentKeyOfRec(r) {
+  r = r || {};
+  var no = String(r.studentNo || '').trim();
+  if (no) return no;
+  return String(r.studentName || '').trim() + '|' + String(r.cls || '').trim();
+}
+/* 汇总该生基础信息，只取软件里已有数据，没有就留空 */
+function studentBaseOf(rec) {
+  rec = rec || {};
+  var no = studentKeyOfRec(rec);
+  var stu = studentOf(no) || studentOf(rec.studentName);
+  var gradeNo = (stu && stu.grade) || gradeNoOfClass(rec.cls || (stu && stu.cls));
+  var gi = gradeInfoOf(gradeNo);
+  var clsShort = String((stu && stu.clsShort) || splitClsText(rec.cls || (stu && stu.cls) || '').cls || '').trim();
+  var name = (stu && stu.name) || String(rec.studentName || '').trim();
+  var pc = parentContactOf(no);
+  return {
+    studentNo: no,
+    name: name,
+    gender: String(rec.gender || (stu && stu.gender) || '').trim(),
+    age: String(rec.age || '').trim(),
+    birth: String((stu && stu.birth) || '').trim(),
+    gradeNo: gradeNo,
+    gradeName: gi.gradeName,
+    gradeText: gradeDisplay(gradeNo, gi.gradeName),
+    clsShort: clsShort,
+    clsFull: gradeNo + clsShort,
+    headTeacher: String(rec.headTeacher || '').trim() || headTeacherOf(gradeNo, clsShort),
+    father: pc.father,
+    mother: pc.mother,
+    contact1: pc.contact1,
+    contact2: pc.contact2
+  };
+}
+/* 板块组合与删除：统一注册表 + 本机布局（settings.sectionLayouts[key] 只存顺序与显隐，新增板块接入注册表即可） */
+var SECTION_REGISTRY = {
+  record: [
+    { id: 'base', name: '基本信息' }, { id: 'identity', name: '身份与方式' },
+    { id: 'talk', name: '谈话内容' }, { id: 'assess', name: '分类与评估' }, { id: 'sign', name: '签名' }
+  ],
+  'crisis-interview': [
+    { id: 'base', name: '学生基本信息' }, { id: 'marriage', name: '父母婚姻与亲子关系' },
+    { id: 'scale', name: 'A. 访谈前心理测量筛查得分' }, { id: 'content', name: 'C. 访谈内容记录' },
+    { id: 'result', name: 'D. 访谈结果描述' }, { id: 'teacher', name: 'B. 班主任观察与核对' },
+    { id: 'level', name: '心理危机等级评估' }, { id: 'sign', name: '记录时间与访谈老师' }
+  ],
+  'crisis-register': [
+    { id: 'base', name: '基本信息与家长电话' }, { id: 'study', name: '学习情况 / 身体状况' },
+    { id: 'scale', name: '心理测评情况' }, { id: 'behavior', name: '异常心理与行为表现' },
+    { id: 'events', name: '重大生活事件' }, { id: 'interview', name: '心理评估访谈记录' },
+    { id: 'meeting', name: '评估工作会议情况' }, { id: 'joint', name: '联合干预会议情况' },
+    { id: 'progress', name: '干预进程' }, { id: 'family', name: '家校联动进程' }
+  ]
+};
+function sectionLayoutOf(key) {
+  var reg = SECTION_REGISTRY[key] || [];
+  var saved = (store && store.settings && store.settings.sectionLayouts && store.settings.sectionLayouts[key]) || null;
+  var ids = (saved && Array.isArray(saved.order)) ? saved.order.slice() : reg.map(function (x) { return x.id; });
+  var hidden = (saved && Array.isArray(saved.hidden)) ? saved.hidden : [];
+  var map = {}; reg.forEach(function (x) { map[x.id] = x; });
+  var out = [];
+  ids.forEach(function (id) { if (map[id] && hidden.indexOf(id) < 0) out.push(map[id]); });
+  reg.forEach(function (x) { if (ids.indexOf(x.id) < 0 && hidden.indexOf(x.id) < 0) out.push(x); });
+  return out;
+}
+function sectionVisible(key, id) {
+  return sectionLayoutOf(key).some(function (x) { return x.id === id; });
+}
 /* 预警学生心理健康跟踪表：自伤行为摘要（写进模板对应格） */
 function trackSelfHarmText(sh) {
   var p = [];
@@ -2090,7 +2332,7 @@ function buildAppointmentXlsx() {
  * 台账不单独存一份：每次打开台账页或导出 Excel 都从 store.records 实时汇总，避免与记录不一致。
  * 人数/人次口径：同一学生（姓名+班级）按日期先后，第一次记录 人数 1、人次 1；第二次及以后 人数 0、人次 1。
  * 危机干预记录：辅导记录里「情况」选了“危险情况”的一条记录即算一条危机干预记录，写入台账「辅导情况」列（优先取“危机干预情况”，没有则取辅导效果）。 */
-var LEDGER_COLS = ['辅导日期', '辅导时间', '年级', '班级', '姓名', '人数', '人次', '性别', '困惑类型', '求助方式', '问题程度', '情况', '跟进意见', '预警级别', '辅导老师', '辅导情况'];
+var LEDGER_COLS = ['辅导日期', '辅导时间', '年级', '班级', '姓名', '人数', '人次', '性别', '困惑类型', '求助方式', '问题程度', '情况', '跟进意见', '预警级别', '辅导老师', '辅导情况', '班主任'];
 function distinctStu(list) {
   var seen = {}, n = 0;
   (list || []).forEach(function (r) { if (!r) return; var k = String(r.studentName || '') + '|' + String(r.cls || ''); if (!seen[k]) { seen[k] = 1; n++; } });
@@ -2112,6 +2354,10 @@ function buildLedgerRows() {
   return recs.map(function (r) {
     var name = String(r.studentName || '').trim(), cls = String(r.cls || '').trim();
     var sc = splitClsText(cls);
+    var gradeNo = String(r.gradeNo || '').trim() || gradeNoOfClass(cls);
+    var gi = gradeInfoOf(gradeNo);
+    var gradeTxt = gradeDisplay(gradeNo, gi.gradeName) || sc.grade;
+    var headTeacher = String(r.headTeacher || '').trim() || headTeacherOf(gradeNo, sc.cls) || '';
     var key = name + '|' + cls;
     var first = !seen[key]; seen[key] = 1;
     var isDanger = r.situation === 'danger';
@@ -2120,7 +2366,7 @@ function buildLedgerRows() {
     var helps = (Array.isArray(r.helpSource) ? r.helpSource : []).map(function (p) { return OPT_TEXT.help[p] || p; }).filter(Boolean).join('、');
     var note = isDanger ? (String(r.crisisNote || '').trim() || String(r.effect || '').trim()) : String(r.effect || '').trim();
     return {
-      date: r.date || '', time: timeTxt, grade: sc.grade, cls: sc.cls, name: name,
+      date: r.date || '', time: timeTxt, grade: gradeTxt, cls: sc.cls, name: name,
       persons: first ? 1 : 0, visits: 1, gender: r.gender || '',
       problems: probs, help: helps,
       severity: OPT_TEXT.severity[r.severity] || '',
@@ -2129,6 +2375,7 @@ function buildLedgerRows() {
       level: ledgerLevelName(r.level || ''),
       counselor: r.counselor || '',
       note: note,
+      headTeacher: headTeacher,
       crisis: isDanger
     };
   });
@@ -2190,10 +2437,10 @@ function buildLedgerXlsx() {
   buildLedgerRows().forEach(function (r) {
     rows.push([
       T(r.date), T(r.time), T(r.grade), T(r.cls), T(r.name), N(r.persons), N(r.visits), T(r.gender),
-      T(r.problems), T(r.help), T(r.severity), T(r.situation), T(r.advice), T(r.level), T(r.counselor), T(r.note)
+      T(r.problems), T(r.help), T(r.severity), T(r.situation), T(r.advice), T(r.level), T(r.counselor), T(r.note), T(r.headTeacher)
     ]);
   });
-  var sheet = xlsxSheet(rows, [11, 14, 8, 7, 10, 5, 5, 5, 22, 20, 13, 10, 12, 10, 10, 34], 'A1:P' + Math.max(1, rows.length), true);
+  var sheet = xlsxSheet(rows, [11, 14, 18, 7, 10, 5, 5, 5, 22, 20, 13, 10, 12, 10, 10, 34, 12], 'A1:Q' + Math.max(1, rows.length), true);
   return xlsxPackOne('辅导台账', sheet);
 }
 
@@ -2553,7 +2800,7 @@ async function exportBufferOut(buf, fileName, dialogTitle) {
 }
 /* ============================================================== 第三期：学生名单 / 教师反馈 / 本地分析 / 每月汇报 */
 var STUDENT_COLS = ['学号', '姓名', '年级', '班级', '性别', '出生日期', '身份证号', '独生子女', '单亲家庭', '健康状况', '国籍', '民族', '籍贯', '家庭地址', '家庭联系人①', '家庭联系人②'];
-var ROSTER_COLS = ['数字级', '年级', '班级', '班主任'];
+var ROSTER_COLS = ['数字年级', '年级', '班级', '班主任', '目前代班主任'];
 
 /* 通用 xlsx 读取：支持 sharedStrings / inlineStr / 数字 / 布尔，返回二维数组 */
 function xlsxCellPos(ref) {
@@ -2664,7 +2911,8 @@ function normalizeRosterRow(row) {
   return {
     id: rosterClassOf(gNo, cls) || uid(),
     gradeNo: gNo, gradeName: gName, cls: cls, clsFull: rosterClassOf(gNo, cls),
-    headTeacher: String(row[3] == null ? '' : row[3]).trim()
+    headTeacher: String(row[3] == null ? '' : row[3]).trim(),
+    substituteHeadTeacher: String(row[4] == null ? '' : row[4]).trim()
   };
 }
 function studentImportParseFile(file) {
@@ -2725,9 +2973,11 @@ function buildStudentTplXlsx() {
   rows.push([]);
   return xlsxPackOne('学生信息导入', xlsxSheet(rows, [12, 10, 10, 9, 6, 12, 20, 10, 10, 10, 8, 8, 12, 28, 16, 16], 'A2:P3', true));
 }
-function buildRosterTplXlsx() {
-  var rows = [ROSTER_COLS.map(function (c) { return { v: c, s: 1 }; }), []];
-  return xlsxPackOne('年级班级班主任名单', xlsxSheet(rows, [12, 12, 10, 14], 'A1:D2', true));
+function buildRosterTplXlsx(withExample) {
+  var rows = [ROSTER_COLS.map(function (c) { return { v: c, s: 1 }; })];
+  if (withExample) rows.push(['2026级', '七年级', '1班', '张三', '李四'].map(function (c) { return { v: c }; }));
+  else rows.push([]);
+  return xlsxPackOne('年级班级班主任名单', xlsxSheet(rows, [12, 12, 10, 14, 16], 'A1:E2', true));
 }
 function normalizeFeedbackData(src) {
   src = (src && typeof src === 'object') ? src : {};
@@ -2758,6 +3008,249 @@ function fillFeedbackDocx(rec) {
   rows[5] = { 1: rec.teacher || '' };
   rows[6] = { 1: rec.content || '' };
   return docxFillBody('teacher-feedback.docx', rows, 6, 0);
+}
+
+/* ============================================================== 第四期：学生心理危机评估访谈记录表 / 学生心理危机预警登记表 回填 */
+function tickPair(old, hit, label) {
+  return String(old || '').replace(label, hit ? label.replace('□', '√') : label);
+}
+function fillCrisisInterviewDocx(doc) {
+  doc = doc || {};
+  var rows = {};
+  var vis = function (id) { return sectionVisible('crisis-interview', id); };
+  rows[0] = { 0: '学生心理危机评估访谈记录表' };
+  var gradePart = doc.gradeNo ? String(doc.gradeNo).replace(/级$/, '') + '级 ' : '';
+  rows[1] = {
+    1: doc.name || '',
+    3: function (old) {
+      if (doc.gender === '男' || doc.gender === '女') return tickPair(tickPair(old, doc.gender === '男', '□男'), doc.gender === '女', '□女');
+      return old;
+    },
+    5: (gradePart + String(doc.clsShort || '') + '班').trim()
+  };
+  if (vis('marriage')) {
+    rows[2] = {
+      1: function (old) { return doc.marriage === 'married' ? tickPair(old, true, '□在婚') : old; },
+      2: function (old) { return doc.marriage === 'divorced' ? tickPair(old, true, '□离异') : old; },
+      3: function (old) { return doc.marriage === 'remarried' ? tickPair(old, true, '□再婚') : old; },
+      5: function (old) { return doc.parentChild === 'close' ? tickPair(old, true, '□亲近亲密') : old; },
+      6: function (old) { return doc.parentChild === 'conflict' ? tickPair(old, true, '□冲突争吵') : old; },
+      7: function (old) { return doc.parentChild === 'distant' ? tickPair(old, true, '□冷漠疏远') : old; }
+    };
+  } else rows[2] = { 1: '', 2: '', 3: '', 5: '', 6: '', 7: '' };
+  var dp = String(doc.interviewDate || '').split('-');
+  rows[3] = {
+    1: dp[0] || '', 3: dp[1] ? String(+dp[1]) : '', 5: dp[2] ? String(+dp[2]) : '',
+    8: (doc.durationHour || doc.durationMin) ? ((doc.durationHour || '0') + '时 ' + (doc.durationMin || '0') + '分') : ''
+  };
+  rows[6] = { 0: vis('scale') ? (doc.scaleScore || '') : '' };
+  rows[8] = {
+    0: function (old) { return vis('content') && doc.content ? (String(old || '') + '\n' + doc.content) : old; }
+  };
+  rows[10] = { 0: vis('result') ? (doc.result || '') : '' };
+  rows[12] = {
+    0: function (old) { return vis('teacher') && doc.teacherNote ? (String(old || '') + '\n' + doc.teacherNote) : old; }
+  };
+  var lv = doc.level || 'none';
+  var lvCell = function (old) { return String(old || '').replace('（   ）', '（√）'); };
+  rows[14] = {
+    0: lv === 'none' ? lvCell : undefined,
+    1: lv === 'low' ? lvCell : undefined,
+    2: lv === 'mid' ? lvCell : undefined,
+    3: lv === 'high' ? lvCell : undefined
+  };
+  var rd = String(doc.recordDate || '').split('-');
+  rows[15] = {
+    1: rd.length === 3 ? (rd[0] + ' 年 ' + (+rd[1]) + ' 月 ' + (+rd[2]) + ' 日') : (doc.recordDate || ''),
+    3: doc.interviewer || ''
+  };
+  return docxFillBody('crisis-interview.docx', rows, 15, 0);
+}
+function fillCrisisRegisterDocx(reg) {
+  reg = reg || {};
+  var b = reg.base || {};
+  var secs = reg.sections || {};
+  var vis = function (id) { return sectionVisible('crisis-register', id); };
+  var dp = String(b.birth || '').split('-');
+  var table0 = {};
+  table0[0] = { 2: b.name || '', 4: b.gender || '', 6: dp.length === 3 ? (dp[0] + '年' + (+dp[1]) + '月') : (b.birth || '') };
+  table0[1] = { 2: [b.gradeText, b.clsShort ? (String(b.clsShort).replace(/班$/, '') + '班') : ''].filter(Boolean).join(' '), 4: b.headTeacher || '', 6: '父：' + (b.father || '') };
+  table0[2] = { 6: '母：' + (b.mother || '') };
+  table0[3] = { 1: vis('study') ? (reg.study || '') : '' };
+  table0[4] = { 1: vis('study') ? (reg.health || '') : '' };
+  table0[6] = { 0: vis('scale') ? (reg.scale || '') : '' };
+  var ex0 = [];
+  function fillSection(tbl, start, key, cols, label) {
+    if (!vis(key)) {
+      tbl[start - 2] = { 0: '' };
+      for (var q = start; q < start + 4; q++) tbl[q] = { 0: '', 1: '', 2: '' };
+      return;
+    }
+    var list = Array.isArray(secs[key]) ? secs[key] : [];
+    if (list.length > 4) ex0.push({ at: label === 't0' ? start + 3 : start + 3, count: list.length - 4 });
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i] || {}, r = {};
+      r[0] = String(i + 1);
+      r[cols[1]] = it[cols[1]] || '';
+      r[cols[2]] = it[cols[2]] || '';
+      tbl[start + i] = r;
+    }
+  }
+  /* 表0 三个分区：异常心理与行为表现 R09-R12、重大生活事件 R15-R18、心理评估访谈记录 R22-R25 */
+  fillSection(table0, 9, 'behavior', [0, 1, 2], 't0');
+  fillSection(table0, 15, 'events', [0, 1, 2], 't0');
+  fillSection(table0, 22, 'interview', [0, 1, 2], 't0');
+
+  var table1 = {}, ex1 = [];
+  function fillSub(start, key) {
+    if (!vis(key)) { table1[start - 2] = { 0: '' }; for (var q = start; q < start + 4; q++) table1[q] = { 0: '', 1: '', 2: '' }; return; }
+    var list = Array.isArray(secs[key]) ? secs[key] : [];
+    if (list.length > 4) ex1.push({ at: start + 3, count: list.length - 4 });
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i] || {};
+      table1[start + i] = { 0: String(i + 1), 1: it.date || '', 2: it.desc || '' };
+    }
+  }
+  fillSub(4, 'meeting');
+  fillSub(11, 'joint');
+  fillSub(17, 'progress');
+  fillSub(23, 'family');
+  /* 表0 的三次扩行要按行号从大到小执行，才不会影响前面的行号 */
+  ex0.sort(function (a, b) { return b.at - a.at; });
+  ex1.sort(function (a, b) { return b.at - a.at; });
+  return docxFillTables('crisis-register.docx', [
+    { rows: table0, minRows: 25, expand: ex0 },
+    { rows: table1, minRows: 26, expand: ex1 }
+  ], 0);
+}
+function crisisDocOf(listName, key) {
+  var list = (store && Array.isArray(store[listName])) ? store[listName] : [];
+  for (var i = 0; i < list.length; i++) if (list[i] && String(list[i].studentKey || '') === String(key || '')) return list[i];
+  return null;
+}
+function recordBriefOf(rec) {
+  var parts = [];
+  var probs = (Array.isArray(rec.problemTypes) ? rec.problemTypes : []).map(function (p) { return OPT_TEXT.problems[p] || p; }).filter(Boolean);
+  if (probs.length) parts.push('问题类型：' + probs.join('、'));
+  ['chiefComplaint', 'assessment', 'selfNarrative', 'analysis', 'process', 'effect', 'crisisNote', 'homework', 'nextPlan'].forEach(function (k) {
+    var v = String(rec[k] || '').trim();
+    if (v && parts.indexOf(v) < 0) parts.push(v);
+  });
+  if (rec.situation) parts.push('情况：' + (OPT_TEXT.situation[rec.situation] || rec.situation));
+  if (rec.advice) parts.push('处理意见：' + (OPT_TEXT.advice[rec.advice] || rec.advice));
+  return parts.join('\n');
+}
+function feedbackTextOf(key) {
+  var list = (store && Array.isArray(store.teacherFeedback)) ? store.teacherFeedback : [];
+  var out = [];
+  list.forEach(function (f) {
+    if (!f || !f.content) return;
+    if (String(f.studentNo || '') === String(key || '') || (String(f.studentNo || '') === '' && String(f.studentName || '') === String(key || '').split('|')[0])) {
+      var t = (f.date ? (f.date + ' ') : '') + (f.teacher ? ('[' + f.teacher + '] ') : '') + String(f.content).trim();
+      if (out.indexOf(t) < 0) out.push(t);
+    }
+  });
+  return out.join('\n');
+}
+function upsertSectionEntry(arr, entry) {
+  if (!entry || !entry.sourceKey) { arr.push(entry); return true; }
+  for (var i = 0; i < arr.length; i++) {
+    if (arr[i] && String(arr[i].sourceKey || '') === entry.sourceKey) {
+      arr[i] = Object.assign({}, arr[i], entry);
+      return false;
+    }
+  }
+  arr.push(entry);
+  return true;
+}
+/* 辅导记录保存时同步两张危机表：首次预警生成《学生心理危机评估访谈记录表》，每次预警都追加《学生心理危机预警登记表》 */
+function syncCrisisDocsForRecord(rec) {
+  if (!rec || !isWarnLevelId(rec.level)) return { changed: false };
+  var key = studentKeyOfRec(rec);
+  if (!key) return { changed: false };
+  var base = studentBaseOf(rec);
+  var lists = store.crisisInterviews || (store.crisisInterviews = []);
+  var regs = store.crisisRegisters || (store.crisisRegisters = []);
+  var nowIso = new Date().toISOString();
+  var otherWarn = (store.records || []).some(function (r) { return r && r.id !== rec.id && isWarnLevelId(r.level) && studentKeyOfRec(r) === key; });
+  var hasInterview = !!crisisDocOf('crisisInterviews', key);
+  var hasRegister = !!crisisDocOf('crisisRegisters', key);
+  var first = !otherWarn && !hasInterview && !hasRegister;
+  var brief = recordBriefOf(rec);
+  var fb = feedbackTextOf(key);
+  var levelName = ledgerLevelName(rec.level);
+  var changed = false;
+  var iv = null;
+  if (first) {
+    iv = {
+      id: uid(), studentKey: key, studentNo: base.studentNo,
+      name: base.name, gender: base.gender, age: base.age,
+      gradeNo: base.gradeNo, gradeName: base.gradeName, clsShort: base.clsShort, clsFull: base.clsFull, headTeacher: base.headTeacher,
+      marriage: '', parentChild: '', interviewDate: rec.date || '', durationHour: '', durationMin: '',
+      scaleScore: '', content: brief, result: String(rec.effect || rec.assessment || '').trim(), teacherNote: fb,
+      level: rec.level, recordDate: rec.date || '', interviewer: String(rec.counselor || '').trim(),
+      sourceRecordIds: [rec.id], createdAt: nowIso, updatedAt: nowIso
+    };
+    lists.push(iv); changed = true;
+  } else {
+    iv = crisisDocOf('crisisInterviews', key) || null;
+    /* 第 2 次及以后不新建访谈表；若老师之前已建则只补空白基本信息，不覆盖手工内容 */
+    if (iv) {
+      var b0 = false;
+      ['name', 'gender', 'age', 'gradeNo', 'gradeName', 'clsShort', 'clsFull', 'headTeacher'].forEach(function (k) {
+        if (!iv[k] && base[k]) { iv[k] = base[k]; b0 = true; }
+      });
+      if (b0) { iv.updatedAt = nowIso; changed = true; }
+    }
+  }
+  var reg = crisisDocOf('crisisRegisters', key);
+  if (!reg) {
+    reg = {
+      id: uid(), studentKey: key, studentNo: base.studentNo,
+      base: { name: base.name, gender: base.gender, birth: base.birth, gradeNo: base.gradeNo, gradeName: base.gradeName, gradeText: base.gradeText, clsShort: base.clsShort, clsFull: base.clsFull, headTeacher: base.headTeacher, father: base.father, mother: base.mother },
+      study: '', health: '', scale: '',
+      sections: { behavior: [], events: [], interview: [], meeting: [], joint: [], progress: [], family: [] },
+      createdAt: nowIso, updatedAt: nowIso
+    };
+    regs.push(reg); changed = true;
+  } else {
+    /* 自动带入的空白字段补上；老师手动改过的不覆盖 */
+    reg.base = reg.base || {};
+    ['name', 'gender', 'birth', 'gradeNo', 'gradeName', 'gradeText', 'clsShort', 'clsFull', 'headTeacher', 'father', 'mother'].forEach(function (k) {
+      if (!reg.base[k] && base[k]) reg.base[k] = base[k];
+    });
+    reg.sections = reg.sections || {};
+    ['behavior', 'events', 'interview', 'meeting', 'joint', 'progress', 'family'].forEach(function (k) {
+      if (!Array.isArray(reg.sections[k])) reg.sections[k] = [];
+    });
+  }
+  var srcKey = 'record:' + rec.id;
+  var behDesc = [levelName ? ('预警级别：' + levelName) : '', brief, fb ? ('班主任/科任老师反馈：' + fb) : ''].filter(Boolean).join('\n');
+  if (upsertSectionEntry(reg.sections.behavior, { sourceKey: srcKey, date: rec.date || '', who: '心理老师', desc: behDesc })) changed = true;
+  var ivDesc = ['辅导记录摘要：' + (brief || '数据中未提供，无法确认'), fb ? ('班主任/科任老师反馈：' + fb) : ''].filter(Boolean).join('\n');
+  if (upsertSectionEntry(reg.sections.interview, { sourceKey: srcKey, date: rec.date || '', desc: ivDesc })) changed = true;
+  /* 续表四块：联席会议 / 家校共育 / 危机学生跟进 自动追加（同一来源只更新对应行，不重复） */
+  (store.homeRecords || []).forEach(function (h) {
+    if (!h || !h.date) return;
+    if (String(h.studentNo || '') !== key && !(String(h.studentNo || '') === '' && String(h.studentName || '') === base.name)) return;
+    var hSrc = 'home:' + h.id, txt = String(h.content || h.narrative || h.analysis || h.process || h.effect || '').trim();
+    if (!txt) return;
+    if (h.type === 'joint') {
+      if (upsertSectionEntry(reg.sections.meeting, { sourceKey: hSrc, date: h.date, desc: txt })) changed = true;
+      if (/干预|会议|联合/.test(txt) && upsertSectionEntry(reg.sections.joint, { sourceKey: hSrc, date: h.date, desc: txt })) changed = true;
+    } else if (h.type === 'family') {
+      if (upsertSectionEntry(reg.sections.family, { sourceKey: hSrc, date: h.date, desc: txt })) changed = true;
+    }
+  });
+  (store.followRecords || []).forEach(function (f) {
+    if (!f || !f.date) return;
+    if (String(f.studentNo || '') !== key && !(String(f.studentNo || '') === '' && String(f.studentName || '') === base.name)) return;
+    var desc = String(f.helpNeeded || f.medical || '').trim();
+    if (!desc) return;
+    if (upsertSectionEntry(reg.sections.progress, { sourceKey: 'follow:' + f.id, date: f.date, desc: desc })) changed = true;
+  });
+  if (changed) { reg.updatedAt = nowIso; if (iv) iv.updatedAt = nowIso; }
+  return { changed: changed, first: first, interview: iv, register: reg };
 }
 /* 学生关联键：优先学号，未导入名单时回落「姓名+班级」 */
 function stuKeyOf(r) {
@@ -2976,6 +3469,77 @@ function buildMonthlyDocx(rep) {
   ]);
 }
 
+/* ============================================================== 第四期：自动升年级 / 毕业状态 */
+var GRADE_UP_SEQ = ['七年级', '八年级', '九年级'];
+/* 按「入学数字年级 + 当前学年」推算应处年级：如 2026级在 2026-2027 学年为七年级，2027-2028 学年为八年级，2024级在 2027-2028 学年毕业 */
+function expectedGradeOf(gradeNo, curName) {
+  var ny = parseInt(String(gradeNo || '').match(/\d{4}/) ? String(gradeNo).match(/\d{4}/)[0] : '', 10);
+  var now = new Date(), m = now.getMonth() + 1;
+  var syStart = m >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+  if (isFinite(ny)) {
+    var step = syStart - ny + 1;
+    if (step >= 1 && step <= GRADE_UP_SEQ.length) return { to: GRADE_UP_SEQ[step - 1], status: '在校' };
+    if (step > GRADE_UP_SEQ.length) return { to: '', status: '毕业' };
+  }
+  var ix = GRADE_UP_SEQ.indexOf(String(curName || '').trim());
+  if (ix >= 0 && ix + 1 < GRADE_UP_SEQ.length) return { to: GRADE_UP_SEQ[ix + 1], status: '在校' };
+  if (ix === GRADE_UP_SEQ.length - 1) return { to: '', status: '毕业' };
+  return { to: String(curName || '').trim(), status: '在校' };
+}
+function gradeUpgradeProposal() {
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1;
+  var syStart = m >= 9 ? y : y - 1;
+  var schoolYear = syStart + '-' + (syStart + 1);
+  var st = store.settings || (store.settings = {});
+  var grades = {}, needsChange = false, nos = Object.keys(st.gradeMap || {});
+  (store.classRoster || []).forEach(function (r) { var no = String((r && r.gradeNo) || '').trim(); if (no && nos.indexOf(no) < 0) nos.push(no); });
+  (store.students || []).forEach(function (s) { var no = String((s && s.grade) || '').trim(); if (no && nos.indexOf(no) < 0) nos.push(no); });
+  nos.forEach(function (no) {
+    var gi = gradeInfoOf(no);
+    var cur = String(gi.gradeName || '').trim();
+    var want = expectedGradeOf(no, cur);
+    var curStatus = String(gi.status || '在校');
+    var change = (want.to && want.to !== cur) || (want.status !== curStatus);
+    if (change) needsChange = true;
+    grades[no] = { gradeNo: no, from: cur, to: want.to, status: want.status, count: 0, needsChange: change };
+  });
+  (store.students || []).forEach(function (s) { var g = s && s.grade; if (g && grades[g]) grades[g].count++; });
+  var incoming = syStart + '级';
+  if (!grades[incoming]) grades[incoming] = { gradeNo: incoming, from: '', to: '七年级', status: '在校', count: 0, isNew: true, needsChange: false };
+  var due = (m >= 9) && String(st.lastUpgradeSchoolYear || '') !== schoolYear &&
+    String(st.upgradePromptDismissedSchoolYear || '') !== schoolYear && needsChange;
+  return { due: due, schoolYear: schoolYear, today: ymd(now), grades: grades };
+}
+function applyGradeUpgrade(plan) {
+  plan = plan || {};
+  var chosen = plan.grades || {};
+  /* 升级前自动备份，确保可回退 */
+  var bdir = path.join(app.getPath('userData'), 'backups');
+  try {
+    fs.mkdirSync(bdir, { recursive: true });
+    fs.writeFileSync(path.join(bdir, '升年级前备份_' + ymd(new Date()) + '_' + Date.now() + '.json'), JSON.stringify(backupPack(), null, 2), 'utf8');
+  } catch (e) {}
+  var st = store.settings || (store.settings = {});
+  var gm = st.gradeMap || (st.gradeMap = {});
+  Object.keys(chosen).forEach(function (no) {
+    var c = chosen[no] || {};
+    if (!c.apply) return;
+    var status = String(c.status || '在校');
+    var name = String(c.to || '');
+    gm[no] = { gradeName: name, status: status, upgradedAt: new Date().toISOString() };
+    (store.classRoster || []).forEach(function (r) {
+      if (r && String(r.gradeNo || '') === no) { if (name) r.gradeName = name; r.status = status; }
+    });
+    (store.students || []).forEach(function (s) {
+      if (s && String(s.grade || '') === no) { if (name) s.gradeName = name; s.status = status; }
+    });
+  });
+  st.lastUpgradeSchoolYear = String(plan.schoolYear || (new Date().getFullYear() + '-' + (new Date().getFullYear() + 1)));
+  saveStore();
+  broadcast();
+  return { ok: true, gradeMap: gm };
+}
+
 function registerIpc() {
   ipcMain.handle('state:get', function () { return publicState(true); });
 
@@ -2990,6 +3554,8 @@ function registerIpc() {
     if (typeof partial.studentImportNote === 'string') store.studentImportNote = partial.studentImportNote;
     if (partial.classRoster && Array.isArray(partial.classRoster)) store.classRoster = partial.classRoster;
     if (partial.teacherFeedback && Array.isArray(partial.teacherFeedback)) store.teacherFeedback = partial.teacherFeedback;
+    if (partial.crisisInterviews && Array.isArray(partial.crisisInterviews)) store.crisisInterviews = partial.crisisInterviews;
+    if (partial.crisisRegisters && Array.isArray(partial.crisisRegisters)) store.crisisRegisters = partial.crisisRegisters;
     if (partial.settings && typeof partial.settings === 'object') {
       var keepBounds = store.settings.bounds;
       store.settings = deepMerge(store.settings, partial.settings);
@@ -3263,7 +3829,12 @@ function registerIpc() {
   ipcMain.handle('student:analysis', function (e, no) { return studentLocalAnalysis(String(no || '')); });
   ipcMain.handle('roster:tplExport', async function () {
     try {
-      return await exportBufferOut(buildRosterTplXlsx(), '年级+班级+班主任名单_空白模板.xlsx', '导出年级班级班主任名单空白模板（Excel）');
+      return await exportBufferOut(buildRosterTplXlsx(true), '年级班级班主任名单导入模板.xlsx', '导出年级班级班主任名单模板（Excel）');
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
+  });
+  ipcMain.handle('roster:tplExportBlank', async function () {
+    try {
+      return await exportBufferOut(buildRosterTplXlsx(false), '年级班级班主任名单_空白模板.xlsx', '导出年级班级班主任名单空白模板（Excel）');
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
   });
   ipcMain.handle('roster:importPick', async function (e, explicitPath) {
@@ -3280,6 +3851,11 @@ function registerIpc() {
     (store.classRoster || []).forEach(function (r) { if (r && r.clsFull) byKey[r.clsFull] = r; });
     parsed.rows.forEach(function (r) { byKey[r.clsFull] = r; });
     store.classRoster = Object.keys(byKey).map(function (k) { return byKey[k]; });
+    var gm = store.settings.gradeMap || (store.settings.gradeMap = {});
+    store.classRoster.forEach(function (r) {
+      if (!r || !r.gradeNo) return;
+      if (!gm[r.gradeNo]) gm[r.gradeNo] = { gradeName: String(r.gradeName || ''), status: '在校' };
+    });
     (store.students || []).forEach(function (s) { if (s) s.gradeName = rosterGradeName(s.grade); });
     saveStore(); broadcast();
     return { ok: true, count: parsed.count, skipped: parsed.skipped, total: (store.classRoster || []).length };
@@ -3331,6 +3907,157 @@ function registerIpc() {
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
   });
 
+  /* ---------------- 第四期：危机两张表 / 板块组合 / 年级升级 ---------------- */
+  ipcMain.handle('crisis:list', function () {
+    return { ok: true, interviews: store.crisisInterviews || [], registers: store.crisisRegisters || [],
+      sectionRegistry: SECTION_REGISTRY, sectionLayouts: (store.settings && store.settings.sectionLayouts) || {},
+      gradeMap: (store.settings && store.settings.gradeMap) || {} };
+  });
+  ipcMain.handle('crisis:interviewSave', function (e, payload) {
+    var src = (payload && typeof payload === 'object') ? payload : {};
+    var key = String(src.studentKey || '').trim();
+    if (!key) return { ok: false, msg: '缺少学生关联键' };
+    var list = store.crisisInterviews || (store.crisisInterviews = []);
+    var hit = null;
+    list.forEach(function (x) { if (x && String(x.studentKey || '') === key) hit = x; });
+    var clean = {
+      id: hit ? hit.id : uid(), studentKey: key, studentNo: String(src.studentNo || '').trim(),
+      name: normStr(src, 'name', 40), gender: normStr(src, 'gender', 6), age: normStr(src, 'age', 10),
+      gradeNo: normStr(src, 'gradeNo', 20), gradeName: normStr(src, 'gradeName', 20),
+      clsShort: normStr(src, 'clsShort', 20), clsFull: normStr(src, 'clsFull', 40), headTeacher: normStr(src, 'headTeacher', 40),
+      marriage: normStr(src, 'marriage', 20), parentChild: normStr(src, 'parentChild', 20),
+      interviewDate: isYmd(src.interviewDate) ? src.interviewDate : '',
+      durationHour: normStr(src, 'durationHour', 6), durationMin: normStr(src, 'durationMin', 6),
+      scaleScore: normTx(src, 'scaleScore', 1000), content: normTx(src, 'content', 8000), result: normTx(src, 'result', 8000),
+      teacherNote: normTx(src, 'teacherNote', 8000), level: levelIdOk(src.level || 'none'),
+      recordDate: isYmd(src.recordDate) ? src.recordDate : '', interviewer: normStr(src, 'interviewer', 40),
+      sourceRecordIds: Array.isArray(src.sourceRecordIds) ? src.sourceRecordIds.slice() : [],
+      updatedAt: new Date().toISOString()
+    };
+    if (hit) Object.assign(hit, clean, { createdAt: hit.createdAt || clean.updatedAt });
+    else { clean.createdAt = clean.updatedAt; list.push(clean); }
+    saveStore(); broadcast();
+    return { ok: true, doc: hit || clean };
+  });
+  ipcMain.handle('crisis:registerSave', function (e, payload) {
+    var src = (payload && typeof payload === 'object') ? payload : {};
+    var key = String(src.studentKey || '').trim();
+    if (!key) return { ok: false, msg: '缺少学生关联键' };
+    var list = store.crisisRegisters || (store.crisisRegisters = []);
+    var hit = null;
+    list.forEach(function (x) { if (x && String(x.studentKey || '') === key) hit = x; });
+    var clean = {
+      id: hit ? hit.id : uid(), studentKey: key, studentNo: String(src.studentNo || '').trim(),
+      base: (src.base && typeof src.base === 'object') ? src.base : {},
+      study: normTx(src, 'study', 500), health: normTx(src, 'health', 500), scale: normTx(src, 'scale', 2000),
+      sections: {}, updatedAt: new Date().toISOString()
+    };
+    var srcSec = (src.sections && typeof src.sections === 'object') ? src.sections : {};
+    ['behavior', 'events', 'interview', 'meeting', 'joint', 'progress', 'family'].forEach(function (k) {
+      var arr = Array.isArray(srcSec[k]) ? srcSec[k] : ((hit && hit.sections && Array.isArray(hit.sections[k])) ? hit.sections[k] : []);
+      clean.sections[k] = arr.map(function (it) {
+        return {
+          sourceKey: String((it && it.sourceKey) || ''),
+          date: String((it && it.date) || ''),
+          who: normStr(it || {}, 'who', 40),
+          desc: normTx(it || {}, 'desc', 8000)
+        };
+      });
+    });
+    if (hit) Object.assign(hit, clean, { createdAt: hit.createdAt || clean.updatedAt });
+    else { clean.createdAt = clean.updatedAt; list.push(clean); }
+    saveStore(); broadcast();
+    return { ok: true, doc: hit || clean };
+  });
+  ipcMain.handle('crisis:interviewExport', async function (e, key) {
+    var doc = crisisDocOf('crisisInterviews', String(key || ''));
+    if (!doc) return { ok: false, msg: '该生还没有《学生心理危机评估访谈记录表》' };
+    try {
+      var buf = fillCrisisInterviewDocx(doc);
+      var nm = safeFileName(doc.name || doc.studentKey || '学生');
+      var stamp = String(doc.recordDate || doc.interviewDate || ymd(new Date())).replace(/-/g, '');
+      return await exportBufferOut(buf, '学生心理危机评估访谈记录表_' + nm + '_' + stamp + '.docx', '导出学生心理危机评估访谈记录表（Word）');
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
+  });
+  ipcMain.handle('crisis:registerExport', async function (e, key) {
+    var reg = crisisDocOf('crisisRegisters', String(key || ''));
+    if (!reg) return { ok: false, msg: '该生还没有《学生心理危机预警登记表》' };
+    try {
+      var buf = fillCrisisRegisterDocx(reg);
+      var nm = safeFileName((reg.base && reg.base.name) || reg.studentKey || '学生');
+      return await exportBufferOut(buf, '学生心理危机预警登记表_' + nm + '.docx', '导出学生心理危机预警登记表（Word）');
+    } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
+  });
+  ipcMain.handle('sections:save', function (e, payload) {
+    var key = String((payload && payload.key) || '');
+    if (!SECTION_REGISTRY[key]) return { ok: false, msg: '板块组不存在' };
+    var lay = (store.settings.sectionLayouts || (store.settings.sectionLayouts = {}));
+    lay[key] = {
+      order: Array.isArray(payload.order) ? payload.order.slice() : sectionLayoutOf(key).map(function (x) { return x.id; }),
+      hidden: Array.isArray(payload.hidden) ? payload.hidden.slice() : []
+    };
+    saveStore(); broadcast();
+    return { ok: true, layout: lay[key] };
+  });
+  /* 教职工信息管理（先做班主任管理）：修改班主任 / 目前代班主任；含新增班级对照 */
+  ipcMain.handle('staff:save', function (e, payload) {
+    payload = payload || {};
+    var clsFull = String(payload.clsFull || '').trim();
+    var hit = null;
+    (store.classRoster || []).forEach(function (r) { if (r && String(r.clsFull || '') === clsFull) hit = r; });
+    if (!hit) {
+      if (!payload.create) return { ok: false, msg: '该班级不在名单中' };
+      var gNo = String(payload.gradeNo || '').trim();
+      var gName = String(payload.gradeName || '').trim();
+      var cls = String(payload.cls || '').trim();
+      if (!gNo || !gName || !cls) return { ok: false, msg: '新增班级需填写数字年级、年级和班级' };
+      hit = normalizeRosterRow([gNo, gName, cls, payload.headTeacher || '', payload.substituteHeadTeacher || '']);
+      var gi = gradeInfoOf(gNo);
+      hit.status = gi.status || '在校';
+      store.classRoster.push(hit);
+      if (!store.settings.gradeMap[gNo]) store.settings.gradeMap[gNo] = { gradeName: gName, status: hit.status, updatedAt: new Date().toISOString() };
+    } else {
+      if (typeof payload.headTeacher === 'string') hit.headTeacher = payload.headTeacher.trim().slice(0, 40);
+      if (typeof payload.substituteHeadTeacher === 'string') hit.substituteHeadTeacher = payload.substituteHeadTeacher.trim().slice(0, 40);
+    }
+    saveStore(); broadcast();
+    return { ok: true, item: hit };
+  });
+  /* 学生信息管理：更新状态 / 标记 / 联系电话等（不覆盖导入名单里的其他字段） */
+  ipcMain.handle('student:update', function (e, payload) {
+    var no = String((payload && payload.studentNo) || '');
+    var stu = studentOf(no);
+    if (!stu) return { ok: false, msg: '该学生不在名单中' };
+    ['status', 'phone', 'psychologicalCommittee', 'health', 'tags'].forEach(function (k) {
+      if (payload[k] === undefined) return;
+      if (k === 'tags') stu.tags = Array.isArray(payload.tags) ? payload.tags.slice(0, 20).map(function (x) { return String(x || '').trim().slice(0, 20); }).filter(Boolean) : [];
+      else stu[k] = String(payload[k] || '').trim().slice(0, 80);
+    });
+    stu.updatedAt = new Date().toISOString();
+    saveStore(); broadcast();
+    return { ok: true, student: stu };
+  });
+  /* 年级班级管理 / 自动升年级 */
+  ipcMain.handle('grade:proposal', function () { return Object.assign({ ok: true }, gradeUpgradeProposal()); });
+  ipcMain.handle('grade:dismiss', function (e, payload) {
+    var st = store.settings || (store.settings = {});
+    st.upgradePromptDismissedSchoolYear = String((payload && payload.schoolYear) || '');
+    saveStore();
+    return { ok: true };
+  });
+  ipcMain.handle('grade:upgrade', function (e, plan) { return applyGradeUpgrade(plan); });
+  ipcMain.handle('grade:status', function (e, payload) {
+    var no = String((payload && payload.gradeNo) || ''), status = String((payload && payload.status) || '在校');
+    if (!no) return { ok: false, msg: '缺少数字年级' };
+    var gm = store.settings.gradeMap || (store.settings.gradeMap = {});
+    var cur = gm[no] || gradeInfoOf(no);
+    gm[no] = { gradeName: String(cur.gradeName || ''), status: status, updatedAt: new Date().toISOString() };
+    (store.classRoster || []).forEach(function (r) { if (r && String(r.gradeNo || '') === no) r.status = status; });
+    (store.students || []).forEach(function (s) { if (s && String(s.grade || '') === no) s.status = status; });
+    saveStore(); broadcast();
+    return { ok: true, gradeMap: gm };
+  });
+
   /* 记录编辑窗口通用：kind = record（辅导记录）/ home（家校共育记录）/ track（危机学生跟进） */
   function editorListOf(kind) {
     if (kind === 'home') { if (!Array.isArray(store.homeRecords)) store.homeRecords = []; return store.homeRecords; }
@@ -3354,7 +4081,12 @@ function registerIpc() {
   });
   ipcMain.handle('record:editorInit', function () {
     if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
-    return { ok: true, kind: recordCtx.kind || 'record', mode: recordCtx.mode, id: recordCtx.id, data: recordCtx.data, levels: (store.settings.levels || []), students: (store.students || []), classRoster: (store.classRoster || []) };
+    return { ok: true, kind: recordCtx.kind || 'record', mode: recordCtx.mode, id: recordCtx.id, data: recordCtx.data,
+      levels: (store.settings.levels || []), students: (store.students || []), classRoster: (store.classRoster || []),
+      slots: (store.settings.slots || []), gradeMap: (store.settings.gradeMap || {}),
+      records: (store.records || []),
+      sectionLayouts: (store.settings.sectionLayouts || {}), sectionRegistry: SECTION_REGISTRY,
+      crisisInterviews: (store.crisisInterviews || []), crisisRegisters: (store.crisisRegisters || []) };
   });
   ipcMain.handle('record:editorSave', function (e, payload) {
     if (!recordCtx) return { ok: false, msg: '编辑内容已失效，请关闭本窗口重新打开' };
@@ -3376,10 +4108,11 @@ function registerIpc() {
       rec = Object.assign({}, clean, { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), createdAt: nowIso, updatedAt: nowIso });
       list.push(rec);
     }
+    var crisisSync = (kind === 'record') ? syncCrisisDocsForRecord(rec) : null;
     saveStore();
     broadcast();
     try { if (win && !win.isDestroyed()) win.webContents.send('record:saved', { action: 'save', kind: kind, mode: editMode ? 'edit' : 'new', id: rec.id, type: rec.type, studentName: rec.studentName }); } catch (err) {}
-    return { ok: true, kind: kind, id: rec.id, mode: editMode ? 'edit' : 'new', record: rec };
+    return { ok: true, kind: kind, id: rec.id, mode: editMode ? 'edit' : 'new', record: rec, crisisSync: crisisSync ? { first: crisisSync.first, changed: crisisSync.changed } : null };
   });
   ipcMain.handle('record:editorDelete', function () {
     if (!recordCtx || recordCtx.mode !== 'edit' || !recordCtx.id) return { ok: false, msg: '没有可删除的记录' };
@@ -3431,6 +4164,7 @@ function registerIpc() {
         } catch (e) { console.error('restore theme image failed', e); }
       }
       store = deepMerge(defaultStore(), nxt);
+      ensureFourthStore(store);
       seedBuiltinHolidays(store);
       ensureNoneLevel(store);
       // 运行时字段一律重置

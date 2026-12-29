@@ -43,7 +43,7 @@
     help: [{ id: 'active', label: '主动求助' }, { id: 'teacher', label: '老师转介' }, { id: 'classmate', label: '同学转介' }, { id: 'parent', label: '家长转介' }, { id: 'other', label: '其他' }],
     problems: [{ id: 'academic', label: '学业困惑' }, { id: 'adolescent', label: '青春期烦恼' }, { id: 'emotion', label: '情绪困惑' }, { id: 'interpersonal', label: '人际交往' }, { id: 'adaptation', label: '适应问题' }, { id: 'family', label: '家庭关系' }, { id: 'behavior', label: '行为习惯' }, { id: 'crisis', label: '危机干预' }, { id: 'sleep', label: '睡眠问题' }, { id: 'career', label: '升学择业' }, { id: 'personality', label: '个性发展' }, { id: 'teacherStudent', label: '师生关系' }, { id: 'anxiety', label: '焦虑倾向' }, { id: 'depression', label: '抑郁倾向' }, { id: 'other', label: '其他' }],
     severity: [{ id: 'general', label: '一般心理问题' }, { id: 'serious', label: '严重心理问题' }, { id: 'neurosis', label: '神经症' }, { id: 'mental', label: '精神类障碍' }],
-    situation: [{ id: 'normal', label: '一般情况' }, { id: 'disorder', label: '符合心理障碍' }, { id: 'urgent', label: '紧急情况' }, { id: 'danger', label: '危险情况' }],
+    situation: [{ id: 'normal', label: '一般情况' }, { id: 'urgent', label: '紧急情况' }, { id: 'danger', label: '危险情况' }],
     advice: [{ id: 'end', label: '结束辅导' }, { id: 'continue', label: '继续辅导' }, { id: 'observe', label: '追踪观察' }, { id: 'refer', label: '转介' }],
     /* 家校共育记录卡 / 联席会议记录表 */
     headPresent: [{ id: 'yes', label: '在场' }, { id: 'no', label: '不在场' }],
@@ -69,8 +69,8 @@
     track: { titleNew: '写危机学生跟进记录', titleEdit: '编辑危机学生跟进记录', sub: '按《预警学生心理健康跟踪表》填写 · 保存后自动关闭本窗口', doc: '危机学生跟进记录', saved: '已保存危机学生跟进记录' }
   };
   var TIPS = {
-    first: '首次记录卡：用于第一次辅导，含主诉、已有评估或诊断、评估、求助方式、问题类型等；保存后可在「辅导记录」里按学校模板导出 Word（一页）。',
-    follow: '追踪跟进卡：用于第 2 次及之后的跟进，含起止时间、本次辅导作业、下次辅导计划等；保存后可在「辅导记录」里按学校模板导出 Word（一页）。'
+    first: '一张卡填到底：首次与追踪已合并，所有项目都在这张表单里；咨询次数按该生已有记录自动带出（可改），咨询时长默认取所选节次时长、以 5 分钟为一格。每个板块右上角可拖动排序、↑↓ 微调、✕ 删除。',
+    follow: '一张卡填到底：首次与追踪已合并，所有项目都在这张表单里；咨询次数按该生已有记录自动带出（可改），咨询时长默认取所选节次时长、以 5 分钟为一格。每个板块右上角可拖动排序、↑↓ 微调、✕ 删除。'
   };
   var PH = {
     chiefComplaint: '学生 / 家长 / 班主任反映的主要问题',
@@ -95,7 +95,8 @@
   ];
 
   var kind = 'record', mode = 'new', recId = null, data = {}, dirty = false, saving = false, confirmCb = null;
-  var levels = [], students = [], classRoster = [];
+  var levels = [], students = [], classRoster = [], slots = [], gradeMap = {}, allRecords = [];
+  var sectionRegistry = {}, sectionLayouts = {}, secOrder = [], secHidden = [], secDragId = null;
   var root = $('#edRoot');
 
   function toast(msg) {
@@ -120,8 +121,9 @@
     var d = data;
     $all('#edRoot [data-rf]').forEach(function (el) {
       var k = el.getAttribute('data-rf'), v;
-      if (k === 'studentPick') return;
-      if (k === 'sessionNo') v = Math.max(1, Math.min(999, parseInt(el.value, 10) || 1));
+      if (k === 'studentPick' || k === 'clsPick') return;
+      if (k === 'sessionNo') v = Math.max(1, Math.min(99, parseInt(el.value, 10) || 1));
+      else if (k === 'durationMin') v = String(el.value || '').trim() === '' ? '' : Math.max(1, Math.min(600, parseInt(el.value, 10) || 5));
       else if (/^(scores|suicide\.score)$/.test(k)) {
         v = String(el.value || '').trim();
         if (v === '') v = '';
@@ -157,14 +159,13 @@
       el.classList.toggle('show', !!map[el.getAttribute('data-cond')]);
     });
   }
-  function phOf(k) { var p = PH[k]; if (!p) return ''; if (typeof p === 'string') return p; return p[data.type === 'follow' ? 'follow' : 'first']; }
+  function phOf(k) { var p = PH[k]; if (!p) return ''; if (typeof p === 'string') return p; return kind === 'home' ? p.follow : p.first; }
 
   function applyType() {
-    var follow = data.type === 'follow';
+    var follow = data.type === 'joint';
     root.classList.toggle('mode-first', !follow);
     root.classList.toggle('mode-follow', follow);
-    $all('#edRoot .ed-type button').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-v') === 'follow') === follow); });
-    var tip = $('#edTypeTip'); if (tip) tip.textContent = follow ? TIPS.follow : TIPS.first;
+    $all('#edRoot .ed-type button').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-v') === 'joint') === follow); });
     $all('#edRoot textarea[data-rf]').forEach(function (ta) {
       var k = ta.getAttribute('data-rf'); if (!PH[k]) return;
       ta.setAttribute('placeholder', phOf(k));
@@ -228,11 +229,13 @@
     students.forEach(function (s) { if (s && String(s.studentNo || '') === String(no || '')) stu = s; });
     if (!stu) return;
     var head = '';
-    classRoster.forEach(function (r) { if (r && r.clsFull === stu.cls) head = r.headTeacher || ''; });
+    classRoster.forEach(function (r) { if (r && r.clsFull === stu.cls) head = String(r.substituteHeadTeacher || '').trim() || String(r.headTeacher || '').trim(); });
     data.studentNo = stu.studentNo || '';
     /* 软件内统一以学号作为学生身份名称，姓名保存在学生信息里便于搜索 */
     data.studentName = stu.studentNo || '';
     data.gender = stu.gender || data.gender;
+    data.gradeNo = String(stu.grade || '').trim();
+    data.gradeName = String(stu.gradeName || (data.gradeNo ? gradeInfoOf(data.gradeNo).gradeName : '')).trim();
     data.cls = stu.cls || '';
     if (stu.health) data.health = stu.health;
     if (head) data.headTeacher = head;
@@ -240,6 +243,97 @@
     render();
     toast('已带入学号 ' + (stu.studentNo || '') + (stu.name ? '（' + stu.name + '）' : '') + ' 的信息');
   }
+  /* ---------- 第四期：年级 / 班级 / 节次 / 板块组合 ---------- */
+  function gradeInfoOf(no) {
+    no = String(no || '').trim();
+    if (!no) return { gradeNo: '', gradeName: '', status: '在校' };
+    var gm = gradeMap || {};
+    if (gm[no]) return { gradeNo: no, gradeName: String(gm[no].gradeName || ''), status: String(gm[no].status || '在校') };
+    var hit = null;
+    classRoster.forEach(function (r) { if (r && String(r.gradeNo || '') === no && !hit) hit = r; });
+    allRecords.forEach(function (r) { if (r && String(r.gradeNo || '') === no && !hit) hit = r; });
+    return { gradeNo: no, gradeName: hit ? String(hit.gradeName || '') : '', status: '在校' };
+  }
+  function gradeNoOfClassStr(cls) {
+    var s = String(cls || '').trim(), m = s.match(/(\d{4}级)/);
+    if (m) return m[1];
+    var hit = null;
+    classRoster.forEach(function (r) { if (r && String(r.clsFull || '') === s && r.gradeNo) hit = String(r.gradeNo); });
+    if (!hit) students.forEach(function (s2) { if (s2 && String(s2.cls || '') === s && s2.grade) hit = String(s2.grade); });
+    return hit || '';
+  }
+  function gradeDisplayOf(no, name) {
+    no = String(no || '').trim(); name = String(name || '').trim();
+    return (no && name) ? (name + '（' + no + '）') : (no || name || '');
+  }
+  function gradeSelect() {
+    var nos = [], gm = gradeMap || {};
+    Object.keys(gm).forEach(function (no) { if (nos.indexOf(no) < 0) nos.push(no); });
+    classRoster.forEach(function (r) { var no = String(r && r.gradeNo || ''); if (no && nos.indexOf(no) < 0) nos.push(no); });
+    allRecords.forEach(function (r) { var no = String(r && r.gradeNo || ''); if (no && nos.indexOf(no) < 0) nos.push(no); });
+    if (data.gradeNo && nos.indexOf(String(data.gradeNo)) < 0) nos.push(String(data.gradeNo));
+    nos.sort(function (a, b) { return b.localeCompare(a); });
+    return '<select class="ed-inp" data-rf="gradeNo"><option value="">— 选择年级 —</option>' + nos.map(function (no) {
+      var gi = gradeInfoOf(no);
+      return '<option value="' + esc(no) + '"' + (String(data.gradeNo || '') === no ? ' selected' : '') + '>' + esc(gradeDisplayOf(no, gi.gradeName)) + '</option>';
+    }).join('') + '</select>';
+  }
+  function clsSelect() {
+    var no = String(data.gradeNo || '');
+    var list = classRoster.filter(function (r) { return r && String(r.gradeNo || '') === no && r.clsFull; });
+    var h = '<select class="ed-inp" data-rf="clsPick"><option value="">— 从名单选班级 —</option>' +
+      list.map(function (r) {
+        return '<option value="' + esc(r.clsFull) + '"' + (String(data.cls || '') === String(r.clsFull) ? ' selected' : '') + '>' + esc(r.cls || r.clsFull) + '</option>';
+      }).join('') + '<option value="__other__"' + (String(data.cls || '') === '__other__' || (list.length && data.cls && !list.some(function (r) { return r.clsFull === data.cls; })) ? ' selected' : '') + '>其他（手填）</option></select>';
+    return h;
+  }
+  function slotOfId(id) {
+    var ss = slots || [];
+    for (var i = 0; i < ss.length; i++) if (String(ss[i].id || '') === String(id || '')) return ss[i];
+    return null;
+  }
+  function slotSelect() {
+    var h = '<select class="ed-inp" data-rf="slotId"><option value="">— 选择辅导节次 —</option>' +
+      (slots || []).map(function (s) {
+        var label = String(s.name || '') + (s.start && s.end ? '（' + s.start + '–' + s.end + '）' : '');
+        return '<option value="' + esc(s.id || '') + '"' + (String(data.slotId || '') === String(s.id || '') ? ' selected' : '') + '>' + esc(label) + '</option>';
+      }).join('') + '<option value="__other__"' + (String(data.slotId || '') === '__other__' ? ' selected' : '') + '>其他（临时调课 / 手填）</option></select>';
+    return h;
+  }
+  function slotCustom() { return String(data.slotId || '') === '__other__' || !slotOfId(data.slotId); }
+  function loadSectionLayout() {
+    var reg = (sectionRegistry && Array.isArray(sectionRegistry.record)) ? sectionRegistry.record.map(function (x) { return x.id; }) : ['base', 'identity', 'talk', 'assess', 'sign'];
+    var lay = (sectionLayouts && sectionLayouts.record) || {};
+    secOrder = Array.isArray(lay.order) ? lay.order.slice() : reg.slice();
+    secHidden = Array.isArray(lay.hidden) ? lay.hidden.slice() : [];
+    reg.forEach(function (id) { if (secOrder.indexOf(id) < 0 && secHidden.indexOf(id) < 0) secOrder.push(id); });
+  }
+  function saveSectionLayout() {
+    if (!window.api || !window.api.sectionsSave) return;
+    window.api.sectionsSave({ key: 'record', order: secOrder, hidden: secHidden }).then(function (r) {
+      if (r && r.ok) sectionLayouts.record = r.layout;
+    }).catch(function () {});
+  }
+  function secToolsHtml(id) {
+    if (id === 'sign') return '';
+    return '<div class="sec-tools"><span class="drag" draggable="true" data-sec-drag="' + esc(id) + '" title="按住拖动调整板块顺序">⠿</span>' +
+      '<button type="button" class="st" data-act="sec-move" data-id="' + esc(id) + '" data-dir="up" title="上移">↑</button>' +
+      '<button type="button" class="st" data-act="sec-move" data-id="' + esc(id) + '" data-dir="down" title="下移">↓</button>' +
+      '<span class="sep"></span><button type="button" class="st del" data-act="sec-del" data-id="' + esc(id) + '" title="删除此板块（可在「＋ 添加板块」里加回）">✕</button></div>';
+  }
+  function secCard(id, title, inner, hint) {
+    return '<section class="ed-card" data-sec="' + esc(id) + '"><h3 class="ed-card-h"><span class="dot"></span>' + esc(title) +
+      (hint ? '<span class="sec-hint">' + esc(hint) + '</span>' : '') + secToolsHtml(id) + '</h3><div class="ed-grid">' + inner + '</div></section>';
+  }
+  function addSecHtml() {
+    var reg = (sectionRegistry && Array.isArray(sectionRegistry.record)) ? sectionRegistry.record : [];
+    var hidden = reg.filter(function (x) { return x.id !== 'sign' && (secHidden.indexOf(x.id) >= 0 || secOrder.indexOf(x.id) < 0); });
+    return '<div class="ed-addsec"><b>＋ 添加板块</b> <small>预留接口：新增板块在 main.js 的 SECTION_REGISTRY.record 登记即可接入；删除只隐藏板块，历史数据与导出不受影响</small>' +
+      (hidden.length ? '<div class="ed-addsec-btns">' + hidden.map(function (x) {
+        return '<button type="button" class="btn gho sm" data-act="sec-add" data-id="' + esc(x.id) + '">＋ ' + esc(x.name) + '</button>';
+      }).join('') + '<button type="button" class="btn gho sm" data-act="sec-reset">恢复默认板块</button></div>' : '') + '</div>';
+  }
+
   function endBar() {
     return '<div class="ed-end"><span class="ed-hint">提示：按 Ctrl + S 可直接保存；保存后窗口自动关闭并回到原页面。</span><span class="sp"></span>' +
       '<button type="button" class="btn gho" data-act="cancel">取消</button>' +
@@ -261,8 +355,7 @@
     h += '<div class="ed-brand"><div class="ed-logo">' + ICON_BOOK + '</div><div><div class="ed-title">' + (mode === 'edit' ? info.titleEdit : info.titleNew) +
       '</div><div class="ed-sub">' + info.sub + '</div></div></div>';
     if (kind === 'record') {
-      h += '<div class="ed-type" role="tablist"><button type="button" data-act="type" data-v="first" class="' + (data.type !== 'follow' ? 'on' : '') + '">首次记录卡</button>' +
-        '<button type="button" data-act="type" data-v="follow" class="' + (data.type === 'follow' ? 'on' : '') + '">追踪跟进卡</button></div>';
+      h += '<div class="ed-merged">一张卡填写 · 首次 / 追踪已合并</div>';
     } else if (kind === 'home') {
       h += '<div class="ed-type" role="tablist"><button type="button" data-act="type" data-v="family" class="' + (data.type !== 'joint' ? 'on' : '') + '">家校共育记录卡</button>' +
         '<button type="button" data-act="type" data-v="joint" class="' + (data.type === 'joint' ? 'on' : '') + '">联席会议记录表</button></div>';
@@ -274,66 +367,86 @@
     return h;
   }
 
-  /* ============================================================ 辅导记录（首次 / 跟进） */
+  /* ============================================================ 辅导记录（合并卡：首次 + 追踪） */
   function recordBody() {
-    var follow = data.type === 'follow';
-    var h = '';
-    h += '<div class="ed-tip"><span id="edTypeTip">' + esc(follow ? TIPS.follow : TIPS.first) + '</span></div>';
+    var h = '<div class="ed-tip"><span id="edTypeTip">' + esc(TIPS.first) + '</span></div>';
+    var sections = {};
+    var slot = slotOfId(data.slotId), custom = slotCustom();
+    var durVal = data.durationMin === '' || data.durationMin == null ? (slot && slot.start && slot.end ? (toMin(slot.end) - toMin(slot.start)) : '') : data.durationMin;
 
     /* 基本信息 */
-    h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>基本信息</h3><div class="ed-grid">';
-    h += ef('从学生名单选择 <span class="opt">选填，自动填写学号/班级/班主任</span>', studentPicker(), 'full');
-    h += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
-    h += ef('性别', genderSelect());
-    h += ef('年龄', inp('age', '如 14', ' maxlength="6" inputmode="numeric"'));
-    h += ef('班级', inp('cls', '如 2026级3班', ' maxlength="20"'));
-    h += ef('班主任', inp('headTeacher', '班主任姓名', ' maxlength="20"'));
-    h += ef('健康状况', inp('health', '如 良好 / 需关注', ' maxlength="30"'));
-    h += ef('辅导老师', inp('counselor', '辅导老师姓名', ' maxlength="20"'));
-    h += ef('辅导日期 <b class="req">*</b>', '<input type="date" class="ed-inp" data-rf="date" value="' + esc(data.date || '') + '">', '', 'date');
-    h += ef('节次', inp('slotName', '如 第3节 / 晚修1', ' maxlength="12"'), 'for-first');
-    h += ef('起止时间', timerow(), 'for-follow w2');
-    h += ef('咨询时长', inp('duration', '如 45分钟', ' maxlength="12"'));
-    h += ef('咨询次数', '<span class="ed-sn">第 <input type="number" class="ed-inp" data-rf="sessionNo" min="1" max="999" value="' + esc(data.sessionNo || 1) + '"> 次</span>');
-    h += '</div></section>';
+    var base = '';
+    base += ef('从学生名单选择 <span class="opt">选填，自动填写学号/班级/班主任</span>', studentPicker(), 'full');
+    base += ef('姓名（学号） <b class="req">*</b>', inp('studentName', '学号 / 学生姓名（或代号）', ' maxlength="20"'), '', 'studentName');
+    base += ef('性别', genderSelect());
+    base += ef('年龄', inp('age', '如 14', ' maxlength="6" inputmode="numeric"'));
+    base += ef('年级', gradeSelect());
+    base += ef('班级 <span class="opt">从名单选</span>', clsSelect());
+    base += ef('班级名称 <span class="opt">可手填 / 临时调班</span>', inp('cls', '如 3班 或 2026级3班', ' maxlength="30"'));
+    base += ef('班主任', inp('headTeacher', '班主任姓名', ' maxlength="20"'));
+    base += ef('健康状况', inp('health', '如 良好 / 需关注', ' maxlength="30"'));
+    base += ef('辅导老师', inp('counselor', '辅导老师姓名', ' maxlength="20"'));
+    base += ef('辅导日期 <b class="req">*</b>', '<input type="date" class="ed-inp" data-rf="date" value="' + esc(data.date || '') + '">', '', 'date');
+    base += ef('辅导节次 <span class="opt">跟着「心育课课程表」节次走</span>', slotSelect());
+    if (custom) {
+      base += ef('节次名称 <span class="opt">手填</span>', inp('slotName', '如 第3节 / 晚修1', ' maxlength="20"'));
+      base += ef('起止时间', timerow(), 'w2');
+    } else {
+      base += '<div class="ef"><span class="efl">节次时间</span><div class="ed-ro-time">' + esc((slot && slot.start) || '') + ' – ' + esc((slot && slot.end) || '') + '</div></div>';
+    }
+    base += ef('咨询时长 <span class="opt">5 分钟一格，可改</span>',
+      '<div class="ed-stepper"><button type="button" class="btn gho sm" data-act="dur-step" data-d="-5">−</button>' +
+      '<input type="number" class="ed-inp" data-rf="durationMin" min="1" max="600" step="5" value="' + esc(durVal) + '">' +
+      '<span class="ur">分钟</span><button type="button" class="btn gho sm" data-act="dur-step" data-d="5">＋</button></div>' +
+      '<span class="hint">默认取节次时长；－/＋ 每次 5 分钟，也可直接输入任意分钟</span>');
+    base += ef('咨询次数 <span class="opt">自由选择</span>',
+      '<div class="ed-stepper"><button type="button" class="btn gho sm" data-act="ses-step" data-d="-1">−</button>' +
+      '<input type="number" class="ed-inp" data-rf="sessionNo" min="1" max="99" value="' + esc(data.sessionNo || 1) + '">' +
+      '<button type="button" class="btn gho sm" data-act="ses-step" data-d="1">＋</button></div>' +
+      '<span class="hint">新建时默认取该生上次次数 + 1（无记录为第 1 次）</span>');
+    sections.base = secCard('base', '基本信息', base);
 
     /* 身份与方式 */
-    h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>身份与方式</h3><div class="ed-grid">';
-    h += '<div class="ef full"><span class="efl">身份</span>' + chips('identity', 'identity') + '</div>';
-    h += otherRow('identity', 'identityOther', '如 宿舍管理员');
-    h += '<div class="ef full"><span class="efl">辅导方式</span>' + chips('method', 'method') + '</div>';
-    h += otherRow('method', 'methodOther', '方式选“其他”时填写');
-    h += ef('联系电话 <span class="opt">选填</span>', inp('phone', '家长或学生联系电话', ' maxlength="40"'), 'for-first');
-    h += ef('备注 <span class="opt">选填</span>', inp('memo', '本次辅导备注', ' maxlength="120"'), 'for-follow w2');
-    h += '</div></section>';
+    var identity = '';
+    identity += '<div class="ef full"><span class="efl">身份</span>' + chips('identity', 'identity') + '</div>';
+    identity += otherRow('identity', 'identityOther', '如 宿舍管理员');
+    identity += '<div class="ef full"><span class="efl">辅导方式</span>' + chips('method', 'method') + '</div>';
+    identity += otherRow('method', 'methodOther', '方式选“其他”时填写');
+    identity += ef('联系电话 <span class="opt">选填</span>', inp('phone', '家长或学生联系电话', ' maxlength="40"'));
+    identity += ef('备注 <span class="opt">选填</span>', inp('memo', '本次辅导备注', ' maxlength="120"'), 'w2');
+    sections.identity = secCard('identity', '身份与方式', identity);
 
-    /* 谈话内容 */
-    h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>谈话内容</h3><div class="ed-grid">';
-    h += ef('主诉', ta('chiefComplaint'), 'full for-first');
-    h += ef('已有评估或诊断', ta('priorAssessment'), 'full for-first');
-    h += ef('评估', ta('assessment'), 'full for-first');
-    h += ef('学生自述', ta('selfNarrative'), 'full');
-    h += ef('原因分析', ta('analysis'), 'full');
-    h += ef('辅导过程', ta('process'), 'full');
-    h += ef('辅导效果', ta('effect'), 'full');
-    h += ef('本次辅导作业', ta('homework'), 'full for-follow');
-    h += ef('下次辅导计划', ta('nextPlan'), 'full for-follow');
-    h += '</div></section>';
+    /* 谈话内容（首次 + 追踪合并） */
+    var talk = '';
+    talk += ef('主诉', ta('chiefComplaint', '学生 / 家长 / 班主任反映的主要问题（首次常填，之后可留空）'), 'full');
+    talk += ef('已有评估或诊断', ta('priorAssessment'), 'full');
+    talk += ef('评估', ta('assessment'), 'full');
+    talk += ef('学生自述', ta('selfNarrative'), 'full');
+    talk += ef('原因分析', ta('analysis'), 'full');
+    talk += ef('辅导过程', ta('process'), 'full');
+    talk += ef('辅导效果', ta('effect'), 'full');
+    talk += ef('本次辅导作业 <span class="opt">首次、追踪都能填</span>', ta('homework'), 'w2');
+    talk += ef('下次辅导计划 <span class="opt">首次、追踪都能填</span>', ta('nextPlan'));
+    sections.talk = secCard('talk', '谈话内容', talk, '首次、追踪要填的都在这张卡里');
 
     /* 分类与评估 */
-    h += '<section class="ed-card"><h3 class="ed-card-h"><span class="dot"></span>分类与评估</h3><div class="ed-grid">';
-    h += '<div class="ef full for-first"><span class="efl">求助方式 <span class="opt">可多选</span></span>' + chips('helpSource', 'help') + '</div>';
-    h += otherRow('helpSource', 'helpOther', '求助方式选“其他”时填写', 'for-first');
-    h += '<div class="ef full for-first"><span class="efl">问题类型 <span class="opt">可多选</span></span>' + chips('problemTypes', 'problems') + '</div>';
-    h += otherRow('problemTypes', 'problemOther', '问题类型选“其他”时填写', 'for-first');
-    h += '<div class="ef full for-first"><span class="efl">问题程度</span>' + chips('severity', 'severity') + '</div>';
-    h += '<div class="ef full for-first"><span class="efl">情况</span>' + chips('situation', 'situation') + '</div>';
-    h += ef('危机干预情况 <span class="opt">情况选“危险情况”时填写；会自动记入台账「辅导情况」列</span>', ta('crisisNote'), 'full', '', 'danger');
-    h += '<div class="ef full"><span class="efl">预警级别 <span class="opt">台账按此列显示；未选按“无预警”</span></span>' + levelChips() + '</div>';
-    h += '<div class="ef full"><span class="efl">处理意见</span>' + chips('advice', 'advice') + '</div>';
-    h += '</div></section>';
+    var assess = '';
+    assess += '<div class="ef full"><span class="efl">求助方式 <span class="opt">可多选</span></span>' + chips('helpSource', 'help') + '</div>';
+    assess += otherRow('helpSource', 'helpOther', '求助方式选“其他”时填写');
+    assess += '<div class="ef full"><span class="efl">问题类型 <span class="opt">可多选</span></span>' + chips('problemTypes', 'problems') + '</div>';
+    assess += otherRow('problemTypes', 'problemOther', '问题类型选“其他”时填写');
+    assess += '<div class="ef full"><span class="efl">问题程度</span>' + chips('severity', 'severity') + '</div>';
+    assess += '<div class="ef full"><span class="efl">情况</span>' + chips('situation', 'situation') + '</div>';
+    assess += ef('危机干预情况 <span class="opt">情况选“危险情况”时填写；会自动记入台账「辅导情况」列</span>', ta('crisisNote'), 'full', '', 'danger');
+    assess += '<div class="ef full"><span class="efl">预警级别 <span class="opt">选任一预警：保存后自动生成 / 追加两张危机表</span></span>' + levelChips() + '</div>';
+    assess += '<div class="ef full"><span class="efl">处理意见</span>' + chips('advice', 'advice') + '</div>';
+    sections.assess = secCard('assess', '分类与评估', assess);
 
-    h += signSection('此栏不需要在软件里填写：导出的 Word 记录卡签名处会保持空白，打印后由心理老师在纸上亲笔签名。');
+    /* 按板块组合顺序输出 */
+    var visible = secOrder.filter(function (id) { return secHidden.indexOf(id) < 0; });
+    visible.forEach(function (id) { if (sections[id]) h += sections[id]; });
+    if (visible.indexOf('sign') < 0) h += signSection('此栏不需要在软件里填写：导出的 Word 记录卡签名处会保持空白，打印后由心理老师在纸上亲笔签名。');
+    h += addSecHtml();
     return h;
   }
 
@@ -502,7 +615,7 @@
     if (kind === 'home') body = (data.type === 'joint') ? jointBody() : familyBody();
     else if (kind === 'track') body = trackBody();
     else body = recordBody();
-    root.className = 'ed-root kind-' + kind + (kind === 'record' ? (data.type === 'follow' ? ' mode-follow' : ' mode-first') : '');
+    root.className = 'ed-root kind-' + kind + (kind === 'home' ? (data.type === 'joint' ? ' mode-follow' : ' mode-first') : '');
     root.innerHTML = topbar() + '<main class="ed-body">' + body + endBar() + '</main>';
     syncCond();
     autoGrowAll();
@@ -517,15 +630,46 @@
     if (act === 'type') {
       collect();
       var v = btn.getAttribute('data-v');
-      if (kind === 'record') {
-        data.type = v === 'follow' ? 'follow' : 'first';
-        markDirty();
-        applyType();
-      } else if (kind === 'home') {
+      if (kind === 'home') {
         data.type = v === 'joint' ? 'joint' : 'family';
         markDirty();
         render();
       }
+      return;
+    }
+    if (act === 'dur-step' || act === 'ses-step') {
+      var inpEl = root.querySelector(act === 'dur-step' ? '[data-rf="durationMin"]' : '[data-rf="sessionNo"]');
+      if (!inpEl) return;
+      var delta = parseInt(btn.getAttribute('data-d'), 10) || 0;
+      var isDur = act === 'dur-step';
+      var dflt = 40;
+      if (isDur) { var sl = slotOfId(data.slotId); if (sl && sl.start && sl.end) dflt = Math.max(1, toMin(sl.end) - toMin(sl.start)); }
+      var cur = parseInt(inpEl.value, 10);
+      if (!isFinite(cur) || cur < 1) cur = dflt;
+      var nxt = Math.max(isDur ? 1 : 1, Math.min(isDur ? 600 : 99, cur + delta));
+      inpEl.value = String(nxt);
+      if (isDur) { data.durationMin = nxt; data.duration = nxt + '分钟'; } else data.sessionNo = nxt;
+      markDirty();
+      return;
+    }
+    if (act === 'sec-move' || act === 'sec-del' || act === 'sec-add' || act === 'sec-reset') {
+      collect();
+      var sid = btn.getAttribute('data-id');
+      if (act === 'sec-reset') {
+        secOrder = (sectionRegistry.record || []).map(function (x) { return x.id; });
+        secHidden = [];
+      } else if (act === 'sec-move') {
+        var ix = secOrder.indexOf(sid), dx = btn.getAttribute('data-dir') === 'up' ? -1 : 1;
+        if (ix >= 0 && secOrder[ix + dx]) { var tmp = secOrder[ix]; secOrder[ix] = secOrder[ix + dx]; secOrder[ix + dx] = tmp; }
+      } else if (act === 'sec-del') {
+        var hi = secOrder.indexOf(sid); if (hi >= 0) secOrder.splice(hi, 1);
+        if (secHidden.indexOf(sid) < 0) secHidden.push(sid);
+      } else if (act === 'sec-add') {
+        var di = secHidden.indexOf(sid); if (di >= 0) secHidden.splice(di, 1);
+        if (secOrder.indexOf(sid) < 0) secOrder.push(sid);
+      }
+      saveSectionLayout();
+      render();
       return;
     }
     if (act === 'chip') {
@@ -560,14 +704,78 @@
     markDirty();
     var k = t.getAttribute('data-rf');
     if (k === 'studentPick') { if (t.value) applyStudentPick(t.value); return; }
+    if (k === 'gradeNo') {
+      var gi = gradeInfoOf(t.value);
+      data.gradeNo = String(t.value || '');
+      data.gradeName = String(gi.gradeName || '');
+      data.cls = '';
+      render();
+      return;
+    }
+    if (k === 'clsPick') {
+      if (t.value && t.value !== '__other__') { data.cls = t.value; render(); }
+      return;
+    }
+    if (k === 'slotId') {
+      var sl = slotOfId(t.value);
+      data.slotId = String(t.value || '');
+      if (sl) {
+        data.slotName = String(sl.name || '');
+        data.start = String(sl.start || '');
+        data.end = String(sl.end || '');
+        var mins = (sl.start && sl.end) ? (toMin(sl.end) - toMin(sl.start)) : 40;
+        if (mins > 0) { data.durationMin = mins; data.duration = mins + '分钟'; }
+      } else {
+        data.slotName = '';
+        data.start = '';
+        data.end = '';
+      }
+      render();
+      return;
+    }
+    if (k === 'durationMin') {
+      var dv = parseInt(t.value, 10);
+      data.durationMin = isFinite(dv) && dv > 0 ? dv : '';
+      data.duration = data.durationMin ? (data.durationMin + '分钟') : '';
+      return;
+    }
     if (k === 'start' || k === 'end') {
-      var st = root.querySelector('[data-rf="start"]'), en = root.querySelector('[data-rf="end"]'), du = root.querySelector('[data-rf="duration"]');
-      if (st && en && du && !du.value.trim() && /^\d{1,2}:\d{2}$/.test(st.value) && /^\d{1,2}:\d{2}$/.test(en.value)) {
-        var mins = toMin(en.value) - toMin(st.value);
-        if (mins > 0) du.value = mins + '分钟';
+      var st = root.querySelector('[data-rf="start"]'), en = root.querySelector('[data-rf="end"]'), du = root.querySelector('[data-rf="durationMin"]');
+      if (st && en && du && /^\d{1,2}:\d{2}$/.test(st.value) && /^\d{1,2}:\d{2}$/.test(en.value)) {
+        var mins2 = toMin(en.value) - toMin(st.value);
+        if (mins2 > 0) { du.value = mins2 + '分钟'; data.durationMin = mins2; data.duration = mins2 + '分钟'; }
       }
     }
   });
+  /* 板块拖动排序 */
+  root.addEventListener('dragstart', function (e) {
+    var h = e.target && e.target.closest ? e.target.closest('[data-sec-drag]') : null;
+    if (!h) return;
+    secDragId = h.getAttribute('data-sec-drag');
+    try { e.dataTransfer.setData('text/plain', secDragId); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+  });
+  root.addEventListener('dragover', function (e) {
+    if (!secDragId || kind !== 'record') return;
+    var card = e.target && e.target.closest ? e.target.closest('[data-sec]') : null;
+    if (card && card.getAttribute('data-sec') !== 'sign') e.preventDefault();
+  });
+  root.addEventListener('drop', function (e) {
+    if (!secDragId || kind !== 'record') return;
+    var card = e.target && e.target.closest ? e.target.closest('[data-sec]') : null;
+    if (!card) return;
+    e.preventDefault();
+    var toId = card.getAttribute('data-sec');
+    if (toId === secDragId || toId === 'sign') return;
+    var fi = secOrder.indexOf(secDragId), ti = secOrder.indexOf(toId);
+    if (fi < 0 || ti < 0) return;
+    collect();
+    secOrder.splice(fi, 1);
+    var r = card.getBoundingClientRect();
+    secOrder.splice(e.clientY < r.top + r.height / 2 ? ti : ti + 1, 0, secDragId);
+    saveSectionLayout();
+    render();
+  });
+  root.addEventListener('dragend', function () { secDragId = null; });
 
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
@@ -691,8 +899,9 @@
       };
     }
     return {
-      type: 'first', studentName: '', gender: '女', age: '', cls: '', headTeacher: '', health: '', counselor: '',
-      date: '', slotName: '', start: '', end: '', duration: '', sessionNo: 1,
+      type: 'first', studentName: '', studentNo: '', gender: '女', age: '', gradeNo: '', gradeName: '', cls: '',
+      headTeacher: '', health: '', counselor: '',
+      date: '', slotId: '', slotName: '', start: '', end: '', duration: '', durationMin: '', sessionNo: 1,
       identity: 'student', identityOther: '', method: 'face', methodOther: '', phone: '', memo: '',
       chiefComplaint: '', priorAssessment: '', assessment: '', selfNarrative: '', analysis: '', process: '', effect: '',
       helpSource: [], helpOther: '', problemTypes: [], problemOther: '', severity: '', situation: '', advice: '',
@@ -705,6 +914,12 @@
     levels = Array.isArray(init.levels) ? init.levels : [];
     students = Array.isArray(init.students) ? init.students : [];
     classRoster = Array.isArray(init.classRoster) ? init.classRoster : [];
+    slots = Array.isArray(init.slots) ? init.slots : [];
+    gradeMap = (init.gradeMap && typeof init.gradeMap === 'object') ? init.gradeMap : {};
+    allRecords = Array.isArray(init.records) ? init.records : [];
+    sectionRegistry = (init.sectionRegistry && typeof init.sectionRegistry === 'object') ? init.sectionRegistry : {};
+    sectionLayouts = (init.sectionLayouts && typeof init.sectionLayouts === 'object') ? init.sectionLayouts : {};
+    loadSectionLayout();
     mode = init.mode === 'edit' ? 'edit' : 'new';
     recId = init.id || null;
     data = mergeDef(defaultsFor(kind), init.data || {});
@@ -716,6 +931,46 @@
       if (!data.identity) data.identity = 'student';
       if (!data.method) data.method = 'face';
       data.signature = '';
+      /* 合并卡：不再按类型切换字段；新建时默认带出节次与咨询次数 */
+      if (mode === 'new') {
+        if (!data.slotId && slots.length) {
+          var firstSlot = slots[0];
+          data.slotId = String(firstSlot.id || '');
+          data.slotName = String(firstSlot.name || '');
+          data.start = String(firstSlot.start || '');
+          data.end = String(firstSlot.end || '');
+          var dm = (firstSlot.start && firstSlot.end) ? (toMin(firstSlot.end) - toMin(firstSlot.start)) : 40;
+          if (dm > 0) { data.durationMin = dm; data.duration = dm + '分钟'; }
+        }
+        if (!data.sessionNo || data.sessionNo === 1) {
+          var key = String(data.studentNo || data.studentName || '').trim();
+          var maxNo = 0;
+          if (key) {
+            allRecords.forEach(function (r) {
+              if (!r) return;
+              var rk = String(r.studentNo || r.studentName || '').trim();
+              if (rk && rk === key) maxNo = Math.max(maxNo, parseInt(r.sessionNo, 10) || 1);
+            });
+          }
+          if (maxNo > 0) data.sessionNo = Math.min(99, maxNo + 1);
+        }
+      } else {
+        /* 编辑旧记录：把节次名称匹配到课程表节次，时长补 durationMin */
+        if (!data.slotId && data.slotName) {
+          var matched = null;
+          slots.forEach(function (s) { if (s && String(s.name || '') === String(data.slotName)) matched = s; });
+          if (matched) data.slotId = String(matched.id || '');
+          else data.slotId = '__other__';
+        }
+        if (data.durationMin === '' || data.durationMin == null) {
+          var mm = String(data.duration || '').match(/(\d+)/);
+          data.durationMin = mm ? parseInt(mm[1], 10) : '';
+        }
+      }
+      if (!data.gradeNo && data.cls) {
+        var gno = gradeNoOfClassStr(data.cls);
+        if (gno) { data.gradeNo = gno; var gi = gradeInfoOf(gno); data.gradeName = gi.gradeName || ''; }
+      }
     } else if (kind === 'home') {
       data.type = data.type === 'joint' ? 'joint' : 'family';
       if (!data.identity) data.identity = 'student';

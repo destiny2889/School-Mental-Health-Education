@@ -175,3 +175,34 @@ textarea.ed-inp{
 .trk-row{display:flex;gap:10px;align-items:flex-start}
 .trk-score{width:88px;flex:none;text-align:center;font-weight:700}
 .trk-note{flex:1;min-width:0}
+
+/* ---------- 第四期：辅导记录合并卡 ---------- */
+.ed-merged{
+  display:inline-flex;align-items:center;gap:6px;flex:none;font-size:12.5px;font-weight:700;color:#8A6A52;
+  background:rgba(201,122,75,.11);border:1px solid rgba(201,122,75,.24);border-radius:999px;padding:6px 13px;
+}
+.ed-card-h .sec-hint{font-size:11.5px;font-weight:600;color:var(--ink3);margin-right:auto}
+.sec-tools{display:inline-flex;align-items:center;gap:3px;margin-left:auto;flex:none}
+.sec-tools .drag{cursor:grab;font-size:13px;color:var(--ink3);padding:0 4px;user-select:none}
+.sec-tools .sep{width:1px;height:14px;background:rgba(120,95,70,.22);margin:0 3px}
+.sec-tools .st{
+  width:20px;height:20px;border:0;border-radius:6px;background:transparent;color:var(--ink3);
+  font-size:11px;font-weight:700;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;
+}
+.sec-tools .st:hover{background:rgba(120,95,70,.1);color:var(--accent-d)}
+.sec-tools .st.del:hover{background:rgba(214,74,60,.12);color:#C0392B}
+.ed-ro-time{
+  height:40px;border-radius:10px;border:1px dashed rgba(120,95,70,.26);background:rgba(255,255,255,.62);
+  display:flex;align-items:center;padding:0 11px;font-size:13.5px;font-weight:700;color:#6B5D50;
+}
+.ed-stepper{display:flex;align-items:center;gap:6px}
+.ed-stepper .btn.sm{width:34px;height:40px;padding:0;font-size:17px;font-weight:700;flex:none}
+.ed-stepper .ed-inp{width:82px;flex:none;text-align:center;font-weight:700}
+.ed-stepper .ur{font-size:13px;font-weight:700;color:var(--ink3);flex:none}
+.ed-addsec{
+  margin:14px 0 4px;border:1px dashed rgba(120,95,70,.3);border-radius:14px;padding:11px 15px;
+  background:rgba(255,255,255,.45);font-size:12.5px;font-weight:700;color:#7A6B5A;display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+}
+.ed-addsec small{font-size:11.5px;font-weight:600;color:var(--ink3);margin-right:auto}
+.ed-addsec-btns{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+

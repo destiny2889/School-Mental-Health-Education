@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>心理辅导工作台 · 第四期美术效果图 v1</title>
+<style>
+:root{
+  --bg:#F6F0E6; --side:#EFE6D8; --card:#FFFDF9; --line:rgba(120,95,70,.14);
+  --ink:#4A3F33; --ink2:#7C6C5B; --ink3:#A79888;
+  --pri:#B5733F; --pri-soft:#F6E7D7; --green:#5B9A79; --green-soft:#E8F1EA;
+  --amber:#DF9B35; --red:#C95A48; --red-soft:#F9E8E4; --blue:#6B8AA8; --blue-soft:#E9EFF5;
+  --lv1:#FBF0CF; --lv1t:#7A5A10; --lv1b:#EBCB72;
+  --lv2:#FCE0C4; --lv2t:#8A4A12; --lv2b:#F0B985;
+  --lv3:#D9534A;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#EDE5D8;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;font-size:13.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select,textarea{font-family:inherit}
+.topbar{position:sticky;top:0;z-index:99;background:#43382D;color:#F7F1E8;padding:12px 22px;display:flex;align-items:center;gap:16px;box-shadow:0 3px 14px rgba(0,0,0,.16);flex-wrap:wrap}
+.topbar h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.4px;white-space:nowrap}
+.topbar .hint{font-size:11.5px;color:#D3C4B3;margin-left:auto}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{padding:6px 11px;border-radius:8px;font-size:12px;font-weight:600;color:#E7DACB;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.tabs button.on{background:#F7F1E8;color:#43382D;border-color:#F7F1E8}
+.stage{padding:22px;display:flex;justify-content:center}
+.screen{display:none;width:1360px;max-width:100%;background:var(--bg);border-radius:16px;overflow:hidden;box-shadow:0 14px 46px rgba(67,56,45,.22);border:1px solid rgba(120,95,70,.22)}
+.screen.on{display:flex}
+.wb{display:flex;width:100%;height:860px}
+.wb-side{width:236px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 10px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;border-bottom:1px dashed var(--line);margin-bottom:10px}
+.blogo{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#C98A57,#AE6C3D);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700;box-shadow:0 4px 10px rgba(174,108,61,.28)}
+.bname{font-size:14.5px;font-weight:700}
+.bsub{font-size:11px;color:var(--ink3);margin-top:1px}
+.wb-nav{flex:1;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.nav-it{display:flex;align-items:center;gap:9px;width:100%;padding:7px 10px;border-radius:10px;text-align:left;font-size:12.5px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden}
+.nav-it.on{background:var(--card);color:var(--pri);box-shadow:0 2px 8px rgba(120,95,70,.10)}
+.nav-it .ni{width:16px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+.nav-it .nt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-it .caret{font-size:10px;color:var(--ink3);margin-left:auto}
+.nav-sub{margin:1px 0 4px 18px;padding-left:8px;border-left:1px dashed rgba(120,95,70,.25);display:flex;flex-direction:column;gap:1px}
+.nav-it.sub{padding:5px 9px;font-size:12px;font-weight:600}
+.nav-it.sub.on{background:var(--card);color:var(--pri);box-shadow:0 2px 8px rgba(120,95,70,.08)}
+.wb-foot{border-top:1px dashed var(--line);padding:10px 8px 0;font-size:10.5px;color:var(--ink3);line-height:1.65}
+.wb-main{flex:1;min-width:0;overflow:auto;padding:20px 26px 34px}
+.wb-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px}
+.wb-title{font-size:21px;font-weight:700;letter-spacing:.3px}
+.wb-sub{font-size:12px;color:var(--ink3);margin-top:3px;line-height:1.6}
+.wb-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:33px;padding:0 13px;border-radius:9px;font-size:12.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.btn.pri{background:linear-gradient(135deg,#C88A56,#B06D3C);color:#fff;box-shadow:0 3px 9px rgba(176,109,60,.22)}
+.btn.gho{background:rgba(255,253,249,.9);border-color:var(--line);color:var(--ink2)}
+.btn.green{background:var(--green);color:#fff}
+.btn.red{background:var(--red);color:#fff}
+.btn.sm{height:27px;padding:0 10px;font-size:11.5px;border-radius:7px}
+.btn.xs{height:24px;padding:0 8px;font-size:10.5px;border-radius:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:11px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 14px}
+.stat .sv{font-size:22px;font-weight:700;line-height:1.2}
+.stat .sl{font-size:11.5px;color:var(--ink3);margin-top:2px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 17px;box-shadow:0 2px 12px rgba(120,95,70,.05);margin-bottom:13px}
+.card h3{margin:0 0 10px;font-size:14px;font-weight:700}
+.toolbar{display:flex;align-items:center;gap:9px;margin-bottom:12px;flex-wrap:wrap}
+.search{flex:1;min-width:220px;max-width:340px;display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:0 11px;height:34px}
+.search input{flex:1;border:0;outline:0;background:transparent;font-size:12.5px;color:var(--ink)}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--ink2);background:rgba(255,253,249,.8);border:1px solid var(--line)}
+.chip.on{background:var(--pri-soft);border-color:rgba(181,115,63,.35);color:var(--pri)}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:var(--pri-soft);color:var(--pri);white-space:nowrap}
+.badge.g{background:var(--green-soft);color:#4E8665}
+.badge.b{background:var(--blue-soft);color:#5E7F9E}
+.badge.r{background:var(--red-soft);color:#B24B3A}
+.badge.gray{background:#F0EBE3;color:#8B7B6B}
+.badge.new{background:#B24B3A;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-weight:700;color:var(--ink2);background:#F5EDE1;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid rgba(120,95,70,.09);color:var(--ink2);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.link{color:var(--pri);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.note{font-size:11.5px;color:var(--ink3);line-height:1.7}
+.note b{color:var(--pri)}
+.callout{background:rgba(181,115,63,.07);border:1px dashed rgba(181,115,63,.32);border-radius:9px;padding:8px 11px;font-size:11.5px;color:#8A5E37;line-height:1.7;margin-bottom:12px}
+.callout.green{background:rgba(91,154,121,.08);border-color:rgba(91,154,121,.32);color:#3D7356}
+.callout.red{background:rgba(201,90,72,.07);border-color:rgba(201,90,72,.3);color:#9C4136}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+/* 预警颜色辨识 */
+.wl{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 10px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.wl .wd{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.85}
+.wl0{background:var(--green);color:#fff}
+.wl0 .wd{background:#fff}
+.wl1{background:var(--lv1);color:var(--lv1t);border:1px solid var(--lv1b)}
+.wl2{background:var(--lv2);color:var(--lv2t);border:1px solid var(--lv2b)}
+.wl3{background:var(--lv3);color:#fff;border:1px solid #C4433A}
+.lv-legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11.5px;color:var(--ink3)}
+.wchip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:999px;font-size:12px;font-weight:700;border:1.5px solid var(--line);background:rgba(255,253,249,.85);color:var(--ink2)}
+.wchip .wd{width:8px;height:8px;border-radius:50%}
+.wchip.c0 .wd{background:var(--green)}
+.wchip.c1 .wd{background:#E2B63D}
+.wchip.c2 .wd{background:#E58E3F}
+.wchip.c3 .wd{background:#D9534A}
+.wchip.on.c0{background:#E8F1EA;border-color:#7FB697;color:#3D7356}
+.wchip.on.c1{background:var(--lv1);border-color:var(--lv1b);color:var(--lv1t)}
+.wchip.on.c2{background:var(--lv2);border-color:var(--lv2b);color:var(--lv2t)}
+.wchip.on.c3{background:var(--lv3);border-color:#C4433A;color:#fff}
+.chip.c0.on{background:#E8F1EA;border-color:#7FB697;color:#3D7356}
+.chip.c1.on{background:var(--lv1);border-color:var(--lv1b);color:var(--lv1t)}
+.chip.c2.on{background:var(--lv2);border-color:var(--lv2b);color:var(--lv2t)}
+.chip.c3.on{background:var(--lv3);border-color:#C4433A;color:#fff}
+/* 侧栏编辑 */
+.wb-side.edit{background:#F2E9DB}
+.edit-tip{font-size:10.5px;color:var(--ink3);padding:0 8px 8px;line-height:1.6}
+.nav-edit{flex:1;overflow:auto;display:flex;flex-direction:column;gap:5px}
+.ed-row{display:flex;align-items:center;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:4px 5px;box-shadow:0 1px 4px rgba(120,95,70,.06)}
+.ed-row.dragging{opacity:.35}
+.ed-row .drag{cursor:grab;color:var(--ink3);font-size:13px;padding:0 3px;user-select:none}
+.ed-row input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:12px;font-weight:600;color:var(--ink);padding:2px 2px;border-bottom:1px dashed transparent}
+.ed-row input:focus{border-bottom-color:var(--pri)}
+.ed-row .mv{width:15px;height:17px;border-radius:5px;background:transparent;color:#B7A896;font-size:9px;line-height:1;display:inline-flex;align-items:center;justify-content:center;opacity:.55;transition:opacity .15s,background .15s,color .15s;padding:0}
+.ed-row:hover .mv{opacity:.85}
+.ed-row .mv:hover{background:var(--pri-soft);color:var(--pri);opacity:1}
+.edit-foot{display:flex;gap:6px;padding-top:9px;border-top:1px dashed var(--line);margin-top:8px}
+.edit-foot .btn{flex:1}
+.side-preview{display:flex;gap:16px;align-items:flex-start}
+.mini-side{width:196px;flex:none;background:var(--side);border:1px solid var(--line);border-radius:12px;padding:10px}
+.mini-side .mi{display:flex;align-items:center;gap:7px;padding:5px 8px;border-radius:8px;font-size:11.5px;font-weight:600;color:var(--ink2)}
+.mini-side .mi.on{background:var(--card);color:var(--pri)}
+.mini-side .mi .num{width:15px;color:var(--ink3);font-size:10px;font-weight:700}
+.rule-list{margin:0;padding-left:18px}
+.rule-list li{margin-bottom:6px;font-size:12.5px;color:var(--ink2);line-height:1.7}
+.rule-list b{color:var(--ink)}
+/* 危机记录卡片 */
+.cri-card{display:flex;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 15px;margin-bottom:10px;border-left:4px solid var(--line)}
+.cri-card.lv1{border-left-color:#E2B63D}
+.cri-card.lv2{border-left-color:#E58E3F}
+.cri-card.lv3{border-left-color:#D9534A}
+.cri-main{flex:1;min-width:0}
+.rec-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rec-name{font-size:14.5px;font-weight:700}
+.rec-meta{font-size:11.5px;color:var(--ink3);margin-top:2px}
+.cri-line{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.65}
+.rec-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.tag{font-size:10.5px;padding:2px 8px;border-radius:7px;background:#F3ECE2;color:#8B745C}
+.tag.g{background:var(--green-soft);color:#3D7356}
+.tag.b{background:var(--blue-soft);color:#5E7F9E}
+.tag.r{background:var(--red-soft);color:#B24B3A}
+.rec-acts{width:118px;flex:none;display:flex;flex-direction:column;gap:5px}
+.rec-acts .btn{height:26px;padding:0 8px;font-size:11px;border-radius:7px}
+/* 表单 */
+.two-pane{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;align-items:start}
+.form-card{padding:15px 17px}
+.form-sec{font-size:12.5px;font-weight:700;color:var(--ink);margin:14px 0 8px;display:flex;align-items:center;gap:7px}
+.form-sec:first-child{margin-top:0}
+.form-sec .dot{width:6px;height:6px;border-radius:50%;background:var(--pri)}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.fgrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fgrid .full{grid-column:1/-1}
+.fld2{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fld2 label{font-size:11.5px;font-weight:700;color:var(--ink2)}
+.fld2 label em{font-style:normal;color:var(--ink3);font-weight:600;font-size:10.5px;margin-left:4px}
+.inp{height:33px;border:1px solid var(--line);border-radius:8px;background:#FFFDF9;padding:0 10px;font-size:12.5px;width:100%;color:var(--ink);outline:0}
+.inp.auto,.ta.auto{background:#F2F8F3;border-color:rgba(91,154,121,.38);color:#356B4F}
+.ta{width:100%;border:1px solid var(--line);border-radius:8px;background:#FFFDF9;padding:8px 10px;font-size:12.5px;color:var(--ink);min-height:66px;line-height:1.68;outline:0;resize:vertical}
+.ta.tall{min-height:86px}
+.fld2 .sub{font-size:10.5px;color:var(--ink3);line-height:1.5}
+.auto-tag{display:inline-flex;align-items:center;height:16px;padding:0 5px;border-radius:5px;background:var(--green-soft);color:#3D7356;font-size:9.5px;font-weight:700;margin-left:4px}
+.sync-card{position:sticky;top:0;border-color:rgba(181,115,63,.3);background:linear-gradient(180deg,#FFFDF9,#FBF7EF)}
+.sync-list{list-style:none;margin:0;padding:0}
+.sync-list li{display:flex;gap:7px;font-size:12px;color:var(--ink2);line-height:1.65;padding:7px 0;border-bottom:1px dashed var(--line)}
+.sync-list li:last-child{border-bottom:0}
+.sync-list .tick{color:var(--green);font-weight:700;flex:none}
+.sync-list .warn{color:var(--amber);font-weight:700;flex:none}
+.sync-list b{color:var(--ink)}
+.sync-foot{display:flex;gap:7px;margin-top:10px}
+.sync-foot .btn{flex:1}
+/* 登记表文档预览 */
+.doc-tools{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.paper{background:#fff;border:1px solid rgba(120,95,70,.22);border-radius:10px;padding:20px 24px 24px;box-shadow:0 3px 14px rgba(120,95,70,.06)}
+.paper h2{text-align:center;font-size:18px;letter-spacing:1px;margin:0 0 3px}
+.paper .psub{text-align:center;font-size:11px;color:var(--ink3);margin-bottom:14px}
+.doc-sec{font-size:12px;font-weight:700;color:var(--pri);margin:13px 0 5px;display:flex;align-items:center;gap:7px}
+.doc-sec .badge{height:17px;font-size:9.5px;padding:0 6px}
+.doc-tbl{width:100%;border-collapse:collapse;font-size:11.5px;table-layout:fixed}
+.doc-tbl th,.doc-tbl td{border:1px solid #C9BCAA;padding:5px 7px;vertical-align:top;word-break:break-word;line-height:1.6}
+.doc-tbl th{background:#F5EDE1;font-weight:700;color:var(--ink);text-align:center;white-space:normal}
+.doc-tbl td.k{background:#FAF5EC;font-weight:700;color:var(--ink);white-space:nowrap}
+.doc-tbl td.c{text-align:center}
+.doc-tbl tr.new td{background:#FFF6E9}
+.newflag{display:inline-block;font-size:9px;font-weight:700;color:#fff;background:var(--red);border-radius:5px;padding:0 5px;margin-left:4px;vertical-align:1px}
+/* 流程图 */
+.flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.fbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:150px;flex:1;font-size:12px;color:var(--ink2);line-height:1.65}
+.fbox b{display:block;font-size:12.5px;color:var(--ink);margin-bottom:3px}
+.fbox small{display:block;font-size:10.5px;color:var(--ink3)}
+.fbox.hot{border-color:rgba(181,115,63,.45);background:#FFF8EF}
+.fbox.green{border-color:rgba(91,154,121,.4);background:#F2F8F3}
+.fbox.redbox{border-color:rgba(201,90,72,.35);background:#FCF2F0}
+.farrow{display:flex;align-items:center;color:var(--pri);font-size:17px;font-weight:700;flex:none}
+.rule-tbl td:first-child{width:26px;text-align:center;font-weight:700;color:var(--pri)}
+.ask-box{background:#FFF8EF;border:1.5px dashed rgba(181,115,63,.45);border-radius:12px;padding:12px 15px;font-size:12px;color:#8A5E37;line-height:1.75}
+.ask-box b{color:var(--pri)}
+/* 年级班级管理 */
+.tpl-xlsx{border:1px solid rgba(120,95,70,.22);border-radius:9px;overflow:hidden;background:#fff;font-size:12px}
+.tpl-xlsx table{font-size:12px}
+.tpl-xlsx th{padding:8px 10px;border-right:1px solid rgba(120,95,70,.14);border-bottom:1px solid rgba(120,95,70,.14)}
+.tpl-xlsx td{padding:8px 10px;border-right:1px solid rgba(120,95,70,.1);border-bottom:1px solid rgba(120,95,70,.1)}
+.tpl-xlsx th:last-child,.tpl-xlsx td:last-child{border-right:0}
+.tpl-xlsx tr:last-child td{border-bottom:0}
+.tpl-xlsx .rowno{background:#F5EDE1;color:var(--ink3);width:34px;text-align:center;font-weight:700}
+.tpl-xlsx .colh{background:#F8F2E8;font-weight:700;color:var(--ink)}
+.modal{background:#FFFDF9;border:1.5px solid rgba(181,115,63,.42);border-radius:14px;padding:16px 18px;box-shadow:0 8px 24px rgba(120,95,70,.14);margin-top:14px}
+.modal-h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;margin-bottom:4px}
+.modal-h .badge{margin-left:auto}
+.modal-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff;margin-top:7px;font-size:12.5px}
+.modal-row .arw{color:var(--pri);font-weight:700}
+.modal-row .auto-note{margin-left:auto;font-size:10.5px;color:var(--green);font-weight:700}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.ck{display:inline-flex;width:15px;height:15px;border-radius:4px;border:1.5px solid var(--ink3);align-items:center;justify-content:center;font-size:11px;flex:none;background:#fff;color:#fff}
+.ck.on{background:var(--pri);border-color:var(--pri)}
+/* 台账横向滚动 */
+.ledger-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:11px;background:var(--card)}
+.ledger{width:max-content;min-width:100%;border-collapse:collapse;font-size:10.5px}
+.ledger th,.ledger td{padding:7px 4px;white-space:nowrap;border-bottom:1px solid rgba(120,95,70,.09)}
+.ledger td.wrapcell{white-space:normal;min-width:100px;max-width:112px;line-height:1.5}
+.ledger th .badge{padding:0 4px;height:16px;font-size:9px}
+.ledger th{background:#F5EDE1;font-size:11px}
+.ledger th.hl{background:#EEDCC4;color:#8A5A2C}
+.ledger td.num{text-align:center;font-weight:700}
+.ledger tr.crisis td{background:rgba(201,90,72,.045)}
+.ledger .u{color:var(--ink3);font-size:10px}
+/* 其他 */
+.sub-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sub-tabs span{padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--ink3);border-bottom:2px solid transparent}
+.sub-tabs span.on{color:var(--pri);border-bottom-color:var(--pri)}
+.person-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.avatar{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#C98A57,#AE6C3D);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
+.tpl-note-box{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.tpl-note{background:#FBF7F0;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:11.5px;line-height:1.65;color:var(--ink2)}
+.tpl-note b{color:var(--ink)}
+.arrow-down{text-align:center;color:var(--pri);font-size:16px;line-height:1;margin:2px 0}
+#s6 .stat{padding:9px 13px}
+#s6 .stat .sv{font-size:20px}
+#s6 .card{margin-bottom:10px}
+#s6 .modal{padding:12px 16px}
+#s6 .modal-row{padding:6px 10px;margin-top:5px}
+#s6 .modal-foot{margin-top:9px}
+#s6 .wb-main{padding-top:16px}
+#s5 .wb-main{padding-left:15px;padding-right:15px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>心理辅导工作台 · 第四期美术效果图 v1</h1>
+  <div class="tabs" id="topTabs">
+    <button data-s="s1" class="on">① 导航排序与改名</button>
+    <button data-s="s2">② 危机干预记录</button>
+    <button data-s="s3">③ 评估访谈表填写</button>
+    <button data-s="s4">④ 预警登记表汇总</button>
+    <button data-s="s5">⑤ 自动台账</button>
+    <button data-s="s6">⑥ 年级班级管理</button>
+    <button data-s="s7">⑦ 名单模板与导入</button>
+    <button data-s="s8">⑧ 用户管理·教职工</button>
+    <button data-s="s9">⑨ 辅导记录调整</button>
+    <button data-s="s10">⑩ 预警联动规则</button>
+    <button data-s="s11">⑪ 预警名单颜色</button>
+  </div>
+  <div class="hint">美术示意 · 姓名与数字均为排版占位，非真实学生数据</div>
+</div>
+<div class="stage">
+
+<!-- ============ ① 导航排序与改名 ============ -->
+<section class="screen on" id="s1">
+  <div class="wb">
+    <aside class="wb-side edit">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">编辑导航模式</div></div></div>
+      <div class="edit-tip">拖动左侧 ⠿ 调整顺序 · 点文字直接改名 · ↑↓ 可微调</div>
+      <div class="nav-edit" id="navEdit">
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="辅导预约"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="心育课课程表"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="辅导记录"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="用户管理"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="班主任/科任老师反馈"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="家校共育记录"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="危机干预记录"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="危机学生跟进"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="预警学生名单"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+        <div class="ed-row" draggable="true"><span class="drag">⠿</span><input value="心理普查数据"><button class="mv" data-mv="up">↑</button><button class="mv" data-mv="down">↓</button></div>
+      </div>
+      <div class="edit-foot"><button class="btn pri sm" id="navSave">保存排序</button><button class="btn gho sm">取消</button></div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">导航排序与改名</div><div class="wb-sub">左侧 10 个入口的顺序、名称都可以自己定；改完立即生效，并同步到设置 → 工作台与入口</div></div>
+        <div class="wb-acts"><button class="btn gho">恢复默认排序与名称</button><button class="btn pri">保存并退出编辑</button></div>
+      </div>
+      <div class="callout"><b>怎么操作：</b>点标题栏「编辑导航」进入本模式 → 按住 ⠿ 拖动排序，或点 ↑↓ 微调；直接点文字就能改名字；最后点「保存排序」。以后新增的自定义模块也会出现在这个可排序列表里。</div>
+      <div class="grid2">
+        <div class="card">
+          <h3>保存后的侧栏效果（示意）</h3>
+          <div class="side-preview">
+            <div class="mini-side">
+              <div class="mi on"><span class="num">1</span>辅导预约</div>
+              <div class="mi"><span class="num">2</span>心育课课程表</div>
+              <div class="mi"><span class="num">3</span>辅导记录</div>
+              <div class="mi"><span class="num">4</span>用户管理</div>
+              <div class="mi"><span class="num">5</span>班主任/科任老师反馈</div>
+              <div class="mi"><span class="num">6</span>家校共育记录</div>
+              <div class="mi"><span class="num">7</span>危机干预记录</div>
+              <div class="mi"><span class="num">8</span>危机学生跟进</div>
+              <div class="mi"><span class="num">9</span>预警学生名单</div>
+              <div class="mi"><span class="num">10</span>心理普查数据</div>
+            </div>
+            <div class="note">
+              <b>顺序</b>：与左侧编辑列表完全一致，拖动后立即更新。<br><br>
+              <b>改名</b>：把「学生信息」改为「用户管理」、「危机干预记录」改为「危机评估与登记」等都可以；清空后自动恢复默认名。<br><br>
+              <b>保存位置</b>：保存在本机设置里（与「设置 → 工作台与入口」的入口名称共用一份），重启后仍生效。<br><br>
+              <b>恢复默认</b>：一键回到初始顺序和默认名称，不会影响任何记录数据。
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>可自由调整的范围</h3>
+          <ol class="rule-list">
+            <li><b>10 个内置入口</b>（含改版后的「用户管理」）都可拖动排序、改名。</li>
+            <li><b>改名不会影响数据</b>：只改显示文字，记录、导出文件名、模板名里的正式名称不跟着变。</li>
+            <li><b>触屏 / 一体机</b>：拖动不顺手时用 ↑ ↓ 按钮，一次移动一位。</li>
+            <li><b>后续自定义模块</b>：自己新增的板块也会进入这个列表，一起排序、改名。</li>
+            <li><b>设置页同步</b>：设置 → 工作台与入口 里同样可以排序和改名，两处是同一份配置。</li>
+          </ol>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ② 危机干预记录 ============ -->
+<section class="screen" id="s2">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it on"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">本次新增：危机干预记录接入真实表单<br>评估访谈 → 自动汇总预警登记表</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">危机干预记录</div><div class="wb-sub">以《学生心理危机评估访谈记录表》为基础填写；保存后自动汇总到《学生心理危机预警登记表》，学生信息从花名册与班主任名单自动带出</div></div>
+        <div class="wb-acts">
+          <button class="btn gho">导出空白 · 评估访谈记录表</button>
+          <button class="btn gho">导出空白 · 预警登记表</button>
+          <button class="btn pri">＋ 写评估访谈记录</button>
+        </div>
+      </div>
+      <div class="callout"><b>模板更名：</b>「心理评估访谈记录表」→「<b>学生心理危机评估访谈记录表</b>」。界面按钮、页面说明、导出 Word 的标题单元格与文件名（<b>学生心理危机评估访谈记录表_姓名_日期.docx</b>）、模板库清单全部同步更名；文件内容与结构不变。</div>
+      <div class="stats">
+        <div class="stat"><div class="sv">3</div><div class="sl">评估访谈记录</div></div>
+        <div class="stat"><div class="sv">2</div><div class="sl">预警登记表（汇总）</div></div>
+        <div class="stat"><div class="sv">1</div><div class="sl">本月新增预警访谈</div></div>
+        <div class="stat"><div class="sv" style="color:#B5733F">1</div><div class="sl">登记表待补充项</div></div>
+      </div>
+      <div class="toolbar">
+        <div class="search"><span>⌕</span><input placeholder="搜索学号 / 姓名 / 班级 / 访谈老师…"></div>
+        <div class="chips">
+          <button class="chip on">全部</button>
+          <button class="chip c0">无预警</button>
+          <button class="chip c1">一般预警</button>
+          <button class="chip c2">重点预警</button>
+          <button class="chip c3">特别预警</button>
+        </div>
+      </div>
+
+      <div class="cri-card lv2">
+        <div class="cri-main">
+          <div class="rec-top"><span class="rec-name">示例学生甲</span><span class="badge b">2026级3班（七年级）</span><span class="badge">学号 20260101</span><span class="wl wl2"><span class="wd"></span>重点预警</span><span class="badge r">第 2 次预警 · 已追加登记表</span></div>
+          <div class="rec-meta">最近访谈：2026-12-24 · 访谈老师：李老师 · 班主任：张三（目前代班主任：李四）</div>
+          <div class="cri-line"><b>本次追加摘要：</b>访谈发现近期情绪波动明显、睡眠变差；已在预警登记表「心理评估访谈记录」追加一行，并同步班主任反馈「近期上课走神、作业拖延」。</div>
+          <div class="rec-tags"><span class="tag r">已有评估访谈记录表（不重复生成）</span><span class="tag g">登记表已同步 2 次</span><span class="tag">家长电话已从花名册带入</span></div>
+        </div>
+        <div class="rec-acts">
+          <button class="btn gho">查看登记表</button>
+          <button class="btn pri">导出登记表</button>
+          <button class="btn gho">编辑访谈记录</button>
+          <button class="btn gho">导出访谈表</button>
+        </div>
+      </div>
+
+      <div class="cri-card lv1">
+        <div class="cri-main">
+          <div class="rec-top"><span class="rec-name">示例学生乙</span><span class="badge b">2025级1班（八年级）</span><span class="badge">学号 20250208</span><span class="wl wl1"><span class="wd"></span>一般预警</span><span class="badge g">首次预警 · 已生成评估访谈表</span></div>
+          <div class="rec-meta">访谈时间：2026-12-20 · 访谈老师：李老师 · 班主任：王老师</div>
+          <div class="cri-line"><b>首次评估：</b>PHQ-9 得分已记录；访谈内容与结果由辅导记录自动归纳，班主任观察情况核对已带入。</div>
+          <div class="rec-tags"><span class="tag g">评估访谈记录表已生成</span><span class="tag g">预警登记表已建立</span><span class="tag">重大生活事件待补充</span></div>
+        </div>
+        <div class="rec-acts">
+          <button class="btn gho">查看登记表</button>
+          <button class="btn pri">导出登记表</button>
+          <button class="btn gho">编辑访谈记录</button>
+          <button class="btn gho">导出访谈表</button>
+        </div>
+      </div>
+
+      <div class="cri-card lv3">
+        <div class="cri-main">
+          <div class="rec-top"><span class="rec-name">示例学生丙</span><span class="badge b">2024级11班（九年级）</span><span class="badge">学号 20241105</span><span class="wl wl3"><span class="wd"></span>特别预警</span><span class="badge g">首次预警 · 待补充访谈表</span></div>
+          <div class="rec-meta">辅导记录触发：2026-12-26 · 辅导老师：李老师 · 班主任：陈老师</div>
+          <div class="cri-line"><b>由辅导记录自动生成：</b>辅导记录中预警级别选了「特别预警」→ 自动建立《学生心理危机预警登记表》并预填家长电话；评估访谈记录表已创建草稿，等待补充 A 项量表得分。</div>
+          <div class="rec-tags"><span class="tag r">待补充：访谈前心理测量筛查得分</span><span class="tag g">已从花名册带入父母电话</span></div>
+        </div>
+        <div class="rec-acts">
+          <button class="btn gho">查看登记表</button>
+          <button class="btn pri">导出登记表</button>
+          <button class="btn gho">继续填写访谈</button>
+          <button class="btn gho">导出访谈表</button>
+        </div>
+      </div>
+      <div class="note" style="margin-top:10px">列表顺序：按最近一次预警/访谈时间倒序；预警级别颜色与「预警学生名单」一致（<b>绿=无、黄=一般、橙=重点、红=特别</b>）。</div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ③ 评估访谈表填写 ============ -->
+<section class="screen" id="s3">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it on"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">填写界面按模板分区：基本信息 / 访谈信息 / A·B·C·D / 危机等级 / 记录时间与访谈老师</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">写《学生心理危机评估访谈记录表》</div><div class="wb-sub">模板：学生心理危机评估访谈记录表 · 绿色底为自动带入/自动归纳，可直接修改；保存后同步到预警登记表</div></div>
+        <div class="wb-acts"><button class="btn gho">取消</button><button class="btn pri">保存并同步预警登记表</button></div>
+      </div>
+      <div class="callout green"><b>已从学生名单带入：</b>学号 20241105 · 示例学生丙 · 男 · 2024级11班（九年级）· 班主任 陈老师 · 家长电话（父）138****0001、（母）138****0002 —— 来源：学生花名册 + 年级班级班主任名单。</div>
+      <div class="two-pane">
+        <div class="card form-card">
+          <div class="form-sec"><span class="dot"></span>基本信息</div>
+          <div class="fgrid c3">
+            <div class="fld2"><label>学生姓名（学号） <em>自动</em></label><input class="inp auto" value="20260101 示例学生甲"></div>
+            <div class="fld2"><label>性别</label><select class="inp"><option>男</option><option>女</option></select></div>
+            <div class="fld2"><label>年级 <em>格式：九年级（2024级）</em></label><select class="inp"><option>九年级（2024级）</option><option>八年级（2025级）</option><option>七年级（2026级）</option></select></div>
+            <div class="fld2"><label>班级</label><select class="inp"><option>3班</option><option>1班</option><option>2班</option></select></div>
+            <div class="fld2"><label>班主任 <em>自动</em></label><input class="inp auto" value="陈老师（目前代班主任：—）"></div>
+            <div class="fld2"><label>填写人 / 访谈老师</label><input class="inp auto" value="李老师（取自定义署名，可改）"></div>
+          </div>
+          <div class="fgrid" style="margin-top:10px">
+            <div class="fld2"><label>父母婚姻</label>
+              <div class="chips"><button class="chip">在婚</button><button class="chip">离异</button><button class="chip">再婚</button></div>
+              <div class="sub">数据中未提供，无法确认 → 手选（不根据「单亲家庭」自动推断）</div>
+            </div>
+            <div class="fld2"><label>亲子关系</label>
+              <div class="chips"><button class="chip">亲近亲密</button><button class="chip on">冲突争吵</button><button class="chip">冷漠疏远</button></div>
+            </div>
+          </div>
+
+          <div class="form-sec"><span class="dot"></span>访谈信息</div>
+          <div class="fgrid c3">
+            <div class="fld2"><label>访谈日期 <em>取辅导日期</em></label><input class="inp auto" value="2026-12-26"></div>
+            <div class="fld2"><label>开始时间 / 结束时间</label><div style="display:flex;gap:6px"><input class="inp auto" value="15:00"><input class="inp auto" value="15:45"></div></div>
+            <div class="fld2"><label>持续时间</label><input class="inp auto" value="45 分钟"></div>
+          </div>
+
+          <div class="form-sec"><span class="dot"></span>A. 访谈前心理测量筛查得分 <span class="auto-tag">需手填 / 后续接普查数据</span></div>
+          <textarea class="ta" placeholder="例：PHQ-9 抑郁筛查量表 得分（  ）；GAD-7 焦虑量表 得分（  ）；其他测量手段：____。当前未导入普查数据，留空不编造。"></textarea>
+
+          <div class="form-sec"><span class="dot"></span>B. 班主任的观察与筛查记录核对情况 <span class="auto-tag">自动带入班主任/科任老师反馈</span></div>
+          <textarea class="ta auto">【班主任 陈老师 2026-12-25】近期上课走神、作业拖延，与同学交流减少，午休常独自趴桌。
+【科任老师 周老师 2026-12-24】数学课状态尚可，但提问时不回应。
+（含同学、心理委员、舍友、生活老师、校警、校医等反馈核对：数据中未提供，可补充）</textarea>
+
+          <div class="form-sec"><span class="dot"></span>C. 访谈内容记录 <span class="auto-tag">由辅导记录自动归纳（可修改）</span></div>
+          <textarea class="ta auto tall">1. 事件情形：自述近两周与好友发生矛盾后情绪低落，回家后与家长沟通减少，地点以教室、宿舍为主。
+2. 自伤/自残方式：本次自述无自伤行为。
+3. 轻生念头：自述闪过“不想读了”的念头，强度自评 2/10，无具体计划、无未遂行动。
+4. 暴力倾向：无。
+5. 心理问题强度评估：情绪波动明显，尚能维持基本学习生活。
+6. 躯体化症状：入睡困难、食欲下降。
+7. 社会功能：课堂注意力下降，与同伴互动减少，作业拖延。</textarea>
+
+          <div class="form-sec"><span class="dot"></span>D. 访谈结果描述 <span class="auto-tag">由辅导记录「评估 / 辅导效果 / 处理意见」归纳</span></div>
+          <textarea class="ta auto">目前情绪低落伴睡眠变差，存在轻度消极念头但无计划；建议列入特别预警，启动家校联动，安排定期跟进并在 1 周内复评。</textarea>
+
+          <div class="form-sec"><span class="dot"></span>心理危机等级评估</div>
+          <div class="chips" style="gap:8px">
+            <button class="wchip c0"><span class="wd"></span>无需预警</button>
+            <button class="wchip c1"><span class="wd"></span>一般预警</button>
+            <button class="wchip c2"><span class="wd"></span>重点预警</button>
+            <button class="wchip c3 on"><span class="wd"></span>特别预警</button>
+          </div>
+          <div class="note" style="margin-top:5px">与辅导记录所选预警级别一致；导出 Word 时自动在对应位置填等级文字。</div>
+
+          <div class="form-sec"><span class="dot"></span>记录时间与访谈老师</div>
+          <div class="fgrid c3">
+            <div class="fld2"><label>记录日期</label><input class="inp auto" value="2026-12-26"></div>
+            <div class="fld2"><label>访谈老师</label><input class="inp auto" value="李老师"></div>
+            <div class="fld2"><label>签名</label><input class="inp" value="打印后在此处签名" disabled></div>
+          </div>
+        </div>
+
+        <div class="card sync-card">
+          <h3>保存后自动同步到《学生心理危机预警登记表》</h3>
+          <ul class="sync-list">
+            <li><span class="tick">✓</span><div><b>基本信息</b>：姓名、性别、出生年月、班级、班主任、家长姓名与电话 —— 来自学生花名册 + 年级班级班主任名单（目前代班主任优先）。</div></li>
+            <li><span class="tick">✓</span><div><b>心理评估访谈记录</b>：追加一行「时间 / 情况（含本次评估访谈摘要 + 辅导记录 + 班主任反馈）」，不覆盖前几次。</div></li>
+            <li><span class="tick">✓</span><div><b>异常心理与行为表现</b>：追加「心理老师：本次访谈摘要」「班主任：陈老师反馈内容」。</div></li>
+            <li><span class="tick">✓</span><div><b>危机等级更新</b>：登记表抬头与预警名单同步为「特别预警」（红色）。</div></li>
+            <li><span class="warn">!</span><div><b>不会自动填、需手填</b>：心理测评情况（普查数据接口未接入）、重大生活事件、父母婚姻 / 亲子关系（数据中未提供，无法确认）。</div></li>
+            <li><span class="tick">✓</span><div><b>首次判定</b>：该生尚无评估访谈记录表 → 本次生成的访谈表保存为第一份；之后再有预警只追加登记表，不再新建访谈表。</div></li>
+          </ul>
+          <div class="sync-foot"><button class="btn gho">仅保存不同步</button><button class="btn pri">保存并同步</button></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ④ 预警登记表汇总 ============ -->
+<section class="screen" id="s4">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it on"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">登记表是「汇总表」：每次有更新自动追加，保留历史</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">学生心理危机预警登记表 <span style="font-size:13px;font-weight:600;color:var(--ink3)">· 示例学生甲（20260101）</span></div><div class="wb-sub">按模板分区汇总：每次预警/辅导/访谈/反馈/会议/跟进有更新就自动追加，不覆盖旧记录；按需导出最新汇总 Word</div></div>
+        <div class="wb-acts"><button class="btn gho">修改可手填项</button><button class="btn gho">导出访谈记录表</button><button class="btn pri">导出预警登记表 Word</button></div>
+      </div>
+      <div class="doc-tools">
+        <span class="badge g">基础信息：学生花名册</span><span class="badge g">班主任/家长电话：年级班级名单 + 花名册</span><span class="badge g">访谈记录：评估访谈表 + 辅导记录 + 班主任反馈</span><span class="badge g">会议/家校：联席会议 + 家校共育</span><span class="badge gray">心理测评：待接普查数据</span>
+        <span class="wl wl2" style="margin-left:auto"><span class="wd"></span>当前等级：重点预警</span>
+      </div>
+      <div class="paper">
+        <h2>学生心理危机预警登记表</h2>
+        <div class="psub">模板：crisis-register.docx（结构不变）· 以下为自动汇总示意，标 <span class="newflag">新增</span> 的行为最近一次更新追加</div>
+
+        <div class="doc-sec">一、基本信息 <span class="badge g">自动带入</span></div>
+        <table class="doc-tbl">
+          <colgroup><col style="width:12%"><col style="width:21%"><col style="width:12%"><col style="width:55%"></colgroup>
+          <tr><td class="k">姓名</td><td>示例学生甲（学号 20260101）</td><td class="k">性别</td><td>女 · 出生年月 2013-05（取自学籍信息）</td></tr>
+          <tr><td class="k">班级</td><td>2026级3班（七年级）</td><td class="k">班主任</td><td>张三（目前代班主任：李四）</td></tr>
+          <tr><td class="k">家长姓名与电话</td><td colspan="3">父：示例家长甲 138****0001　｜　母：示例家长乙 138****0002　<span class="note">来源：学生花名册「家庭联系人①/②」；若联系人未标注关系，在此处选择「父/母」后保存</span></td></tr>
+        </table>
+
+        <div class="doc-sec">二、学习情况 / 身体状况</div>
+        <table class="doc-tbl">
+          <tr><td class="k" style="width:12%">学习情况</td><td>特优（　）　优秀（　）　良好（√）　合格（　）　待合格（　）</td></tr>
+          <tr><td class="k">身体状况</td><td>健康（√）　疾病：—</td></tr>
+        </table>
+
+        <div class="doc-sec">三、心理测评情况 <span class="badge gray">数据中未提供，可手填</span></div>
+        <table class="doc-tbl"><tr><td style="color:var(--ink3)">（心理普查数据尚未导入，此处留空，不编造；后续接入普查数据后自动带入）</td></tr></table>
+
+        <div class="doc-sec">四、异常心理与行为表现 <span class="badge g">自动追加</span></div>
+        <table class="doc-tbl">
+          <colgroup><col style="width:8%"><col style="width:20%"><col style="width:72%"></colgroup>
+          <tr><th>序号</th><th>反馈人</th><th>具体描述</th></tr>
+          <tr><td class="c">1</td><td>班主任 张三</td><td>2026-12-20 反馈：近期上课走神，作业拖延，与同学交流减少。</td></tr>
+          <tr><td class="c">2</td><td>心理老师 李老师</td><td>2026-12-24 辅导记录摘要：情绪波动明显，睡眠变差，存在消极念头但无具体计划。</td></tr>
+          <tr class="new"><td class="c">3 <span class="newflag">新增</span></td><td>科任老师 王老师</td><td>2026-12-24 反馈：课堂参与度下降，提问时沉默。</td></tr>
+        </table>
+
+        <div class="doc-sec">五、重大生活事件 <span class="badge gray">数据中未提供，可手填</span></div>
+        <table class="doc-tbl">
+          <colgroup><col style="width:8%"><col style="width:18%"><col style="width:74%"></colgroup>
+          <tr><th>序号</th><th>时间</th><th>事件经过</th></tr>
+          <tr><td class="c" style="color:var(--ink3)">—</td><td style="color:var(--ink3)">—</td><td style="color:var(--ink3)">（尚未登记；可由老师在「修改可手填项」里补充，系统不推测）</td></tr>
+        </table>
+
+        <div class="doc-sec">六、心理评估访谈记录 <span class="badge g">每次自动追加 · 含辅导记录与班主任反馈</span></div>
+        <table class="doc-tbl">
+          <colgroup><col style="width:8%"><col style="width:18%"><col style="width:74%"></colgroup>
+          <tr><th>序号</th><th>时间</th><th>情况（使用的技术，测量的量表等）</th></tr>
+          <tr><td class="c">1</td><td>2026-12-10</td><td>首次评估访谈：PHQ-9 得分已记录；访谈判断为中度情绪困扰。结合辅导记录：主诉学业压力与人际矛盾；班主任反馈：课堂注意力下降。</td></tr>
+          <tr class="new"><td class="c">2 <span class="newflag">新增</span></td><td>2026-12-24</td><td><b>辅导记录摘要：</b>情绪波动明显、入睡困难、食欲下降，自评轻生念头强度 2/10，无计划。<br><b>班主任反馈：</b>近期上课走神、作业拖延，与同学交流减少。<br><b>访谈处理：</b>列为重点预警，每周跟进一次，1 周内复评。</td></tr>
+        </table>
+        <div class="note" style="margin-top:4px">模板原提示：此部分只登记每次访谈情况，包括时间、采用的量表、访谈后的初步判断；具体访谈内容另见《学生心理危机评估访谈记录表》。</div>
+
+        <div class="doc-sec">续表（模板自带第二页） <span class="badge g">有来源才追加，没有就留空</span></div>
+        <table class="doc-tbl">
+          <colgroup><col style="width:16%"><col style="width:8%"><col style="width:18%"><col style="width:58%"></colgroup>
+          <tr><td class="k">评估工作会议情况</td><td class="c">1</td><td>2026-12-25</td><td>德育处、年级长、班主任、心理老师会议：确定重点预警，分工跟进。</td></tr>
+          <tr><td class="k">联合干预会议情况</td><td class="c">1</td><td>2026-12-26</td><td>来源：联席会议记录表 / 家校共育记录（自动带入会议时间、地点、参加人员与综合干预措施摘要）。</td></tr>
+          <tr><td class="k">干预进程</td><td class="c">1</td><td>2026-12-27</td><td>来源：危机学生跟进（心理健康跟踪表 7 维度评分 / 追踪记录卡）。</td></tr>
+          <tr><td class="k">家校联动进程</td><td class="c">1</td><td>2026-12-26</td><td>来源：家校共育记录（家长面谈 / 电访情况摘要）。</td></tr>
+        </table>
+        <div class="callout" style="margin:12px 0 0"><b>导出规则：</b>点「导出预警登记表 Word」直接生成最新汇总版《学生心理危机预警登记表_示例学生甲_20261226.docx》；模板原有分区与「续表」全部保留，行数超出时自然分页，不压缩单元格。</div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑤ 自动台账 ============ -->
+<section class="screen" id="s5">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it on"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">台账由辅导记录实时汇总，不落盘、不手填</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">辅导记录 · 自动台账</div><div class="wb-sub">本次调整：新增「班主任」列、年级与班级分列（九年级（2024级） / 11班）、预警级别按颜色辨识、情况只保留三项</div></div>
+        <div class="wb-acts">
+          <div class="chips"><button class="chip">记录列表</button><button class="chip on">自动台账</button><button class="chip">每月统计汇报</button></div>
+          <button class="btn pri">导出 Excel 台账</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="sv">5</div><div class="sl">台账记录条数</div></div>
+        <div class="stat"><div class="sv">3</div><div class="sl">人数（首次来询）</div></div>
+        <div class="stat"><div class="sv">5</div><div class="sl">人次（含重复来询）</div></div>
+        <div class="stat"><div class="sv" style="color:#B24B3A">1</div><div class="sl">危机干预（危险情况）</div></div>
+      </div>
+      <div class="grid2" style="margin-bottom:12px">
+        <div class="callout" style="margin:0"><b>① 预警级别颜色辨识：</b><span class="wl wl0" style="height:20px"><span class="wd"></span>无预警</span> <span class="wl wl1" style="height:20px"><span class="wd"></span>一般预警</span> <span class="wl wl2" style="height:20px"><span class="wd"></span>重点预警</span> <span class="wl wl3" style="height:20px"><span class="wd"></span>特别预警</span> —— 台账、记录列表、预警名单、学生档案统一使用这套颜色。</div>
+        <div class="callout green" style="margin:0"><b>② 新增「班主任」列：</b>取值优先级：记录里填写的班主任 → 年级班级名单里的「目前代班主任」→「班主任」；都没有则留空，不猜测。</div>
+      </div>
+      <div class="ledger-wrap">
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th>辅导日期</th><th>辅导时间</th><th>年级</th><th>班级</th><th>姓名</th><th>人数</th><th>人次</th><th>性别</th><th>困惑类型</th><th>求助方式</th><th>问题程度</th><th>情况</th><th>跟进意见</th><th>预警级别</th><th>辅导老师</th><th>辅导情况</th><th class="hl">班主任 <span class="badge new">新</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>2026-12-18</td><td>第 2 节</td><td>七年级（2026级）</td><td>3班</td><td>示例学生甲</td><td class="num">1</td><td class="num">1</td><td>女</td><td>学业困惑</td><td>主动求助</td><td>一般心理问题</td><td>一般情况</td><td>继续辅导</td><td><span class="wl wl0"><span class="wd"></span>无预警</span></td><td>李老师</td><td class="wrapcell">本地自动总结：学习压力较大，已约定两周后回访。</td><td><b>张三</b> <span class="u">（班主任）</span></td>
+            </tr>
+            <tr class="crisis">
+              <td>2026-12-24</td><td>第 3 节</td><td>七年级（2026级）</td><td>3班</td><td>示例学生甲</td><td class="num">0</td><td class="num">1</td><td>女</td><td>情绪困惑</td><td>老师转介</td><td>严重心理问题</td><td>危险情况</td><td>转介</td><td><span class="wl wl2"><span class="wd"></span>重点预警</span></td><td>李老师</td><td class="wrapcell">危机干预情况：情绪波动明显，已启动家校联动并每周跟进。</td><td><b>张三</b> <span class="u">（班主任）</span></td>
+            </tr>
+            <tr>
+              <td>2026-12-20</td><td>第 4 节</td><td>八年级（2025级）</td><td>1班</td><td>示例学生乙</td><td class="num">1</td><td class="num">1</td><td>女</td><td>人际交往</td><td>主动求助</td><td>一般心理问题</td><td>一般情况</td><td>追踪观察</td><td><span class="wl wl1"><span class="wd"></span>一般预警</span></td><td>李老师</td><td class="wrapcell">本地自动总结：同伴关系紧张，已教授沟通技巧。</td><td><b>王老师</b> <span class="u">（班主任）</span></td>
+            </tr>
+            <tr>
+              <td>2026-12-26</td><td>第 6 节</td><td>九年级（2024级）</td><td>11班</td><td>示例学生丙</td><td class="num">1</td><td class="num">1</td><td>男</td><td>情绪困惑</td><td>老师转介</td><td>一般心理问题</td><td>一般情况</td><td>继续辅导</td><td><span class="wl wl3"><span class="wd"></span>特别预警</span></td><td>李老师</td><td class="wrapcell">本地自动总结：升学压力下情绪低落，已建立危机登记并跟进。</td><td><b>陈老师</b> <span class="u">（班主任）</span></td>
+            </tr>
+            <tr>
+              <td>2026-12-28</td><td>第 3 节</td><td>九年级（2024级）</td><td>11班</td><td>示例学生丙</td><td class="num">0</td><td class="num">1</td><td>男</td><td>情绪困惑</td><td>主动求助</td><td>一般心理问题</td><td>一般情况</td><td>继续辅导</td><td><span class="wl wl3"><span class="wd"></span>特别预警</span></td><td>李老师</td><td class="wrapcell">本地自动总结：情绪较前平稳，继续每周跟进。</td><td><b>陈老师</b> <span class="u">（班主任）</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note" style="margin-top:8px">表格较宽时可左右滑动（与现行台账一致）；「年级」统一显示为「当前年级（数字年级）」，如 <b>九年级（2024级）</b>；班级只显示「11班」。导出 Excel 时列顺序与表头同步更新（17 列）。</div>
+
+      <div class="card" style="margin-top:14px">
+        <h3>③ 辅导记录「情况」选项调整（需求 9）</h3>
+        <div class="chips" style="gap:8px;align-items:center">
+          <button class="chip">一般情况</button>
+          <button class="chip">紧急情况</button>
+          <button class="chip">危险情况</button>
+          <span style="color:var(--ink3);font-size:11.5px;margin-left:8px;text-decoration:line-through">符合心理障碍（已移除）</span>
+        </div>
+        <div class="note" style="margin-top:7px">只去掉「符合心理障碍」这一个选项；<b>旧记录里已经选过的</b>仍按原文显示（不丢数据），新记录不再出现该选项；「情况 = 危险情况」才触发危机干预合计与「危机干预情况」输入框（与之前规则一致）。</div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑥ 年级班级管理 + 学年升级 ============ -->
+<section class="screen" id="s6">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-grp">
+          <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▾</span></div>
+          <div class="nav-sub">
+            <div class="nav-it sub">学生信息管理</div>
+            <div class="nav-it sub">教职工信息管理</div>
+            <div class="nav-it sub on">年级班级管理</div>
+          </div>
+        </div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">年级显示格式：九年级（2024级）<br>每年 9 月 1 日自动升级提醒</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">年级班级管理</div><div class="wb-sub">数字年级对应当前年级（如 2024级 → 九年级），用于年级显示格式、自动升年级与毕业标记</div></div>
+        <div class="wb-acts"><button class="btn gho">导出名单模板</button><button class="btn gho">导入名单</button><button class="btn gho">新建年级</button><button class="btn pri">＋ 新建班级</button></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="sv">4</div><div class="sl">年级数（含已毕业）</div></div>
+        <div class="stat"><div class="sv">14</div><div class="sl">班级数（在校）</div></div>
+        <div class="stat"><div class="sv">12</div><div class="sl">班主任人数</div></div>
+        <div class="stat"><div class="sv" style="color:#B5733F">2</div><div class="sl">目前代班主任</div></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <div class="search"><span>⌕</span><input placeholder="搜索年级 / 班级 / 班主任…"></div>
+          <div class="chips"><button class="chip on">全部年级</button><button class="chip">在校</button><button class="chip">已毕业</button></div>
+        </div>
+        <table>
+          <thead><tr><th>数字年级</th><th>当前显示</th><th>班级</th><th>班主任</th><th>目前代班主任</th><th>状态</th><th>显示顺序</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td><b>2026级</b></td><td><span class="badge b">七年级（2026级）</span></td><td>1–6班</td><td>张三 等 6 人</td><td>李四（3班）</td><td><span class="badge g">在校</span></td><td>1</td><td><span class="link">编辑</span> · <span class="link">班级</span></td></tr>
+            <tr><td><b>2025级</b></td><td><span class="badge b">八年级（2025级）</span></td><td>1–4班</td><td>王老师 等 4 人</td><td>—</td><td><span class="badge g">在校</span></td><td>2</td><td><span class="link">编辑</span> · <span class="link">班级</span></td></tr>
+            <tr><td><b>2024级</b></td><td><span class="badge b">九年级（2024级）</span></td><td>1–4班</td><td>陈老师 等 4 人</td><td>—</td><td><span class="badge g">在校</span></td><td>3</td><td><span class="link">编辑</span> · <span class="link">班级</span></td></tr>
+            <tr><td><b>2023级</b></td><td><span class="badge gray">已毕业（2023级）</span></td><td>1–6班</td><td>—</td><td>—</td><td><span class="badge gray">已毕业</span></td><td>4</td><td><span class="link">查看历史</span></td></tr>
+          </tbody>
+        </table>
+        <div class="note" style="margin-top:8px">显示规则：<b>当前显示 = 当前年级（数字年级）</b>，例如「九年级（2024级）」。在校年级用于新生名单筛选、辅导记录年级下拉与台账「年级」列；已毕业年级不再出现在在校名单，但历史记录与导出仍可查看。</div>
+      </div>
+
+      <div class="modal">
+        <div class="modal-h"><span style="font-size:16px">⏰</span>学年升级提醒 <span class="badge new">2027-09-01 首次打开自动弹出</span><span class="badge gray">每学年只提醒一次</span></div>
+        <div class="note">今天是 2027-09-01，系统检测到已进入新学年。是否按下面的勾选把年级升一级？升级前会先自动导出一次备份；点「暂不升级」下次打开还会再问。</div>
+        <div class="modal-row"><span class="ck on">✓</span><b>2026级</b><span>七年级</span><span class="arw">→</span><span class="badge b">八年级（2026级）</span><span class="auto-note">全部 6 个班、学生名单同步升级</span></div>
+        <div class="modal-row"><span class="ck on">✓</span><b>2025级</b><span>八年级</span><span class="arw">→</span><span class="badge b">九年级（2025级）</span><span class="auto-note">全部 4 个班同步升级</span></div>
+        <div class="modal-row"><span class="ck on">✓</span><b>2024级</b><span>九年级</span><span class="arw">→</span><span class="badge gray">标记为「毕业」</span><span class="auto-note">学生保留为毕业状态，历史记录可查</span></div>
+        <div class="modal-row"><span class="ck">＋</span><b>2027级</b><span>今年新入学</span><span class="arw">→</span><span class="badge b">七年级（2027级）</span><span class="auto-note">选填；也可之后在名单模板中导入</span></div>
+        <div class="modal-foot"><button class="btn gho">暂不升级，下次再提醒</button><button class="btn pri">按勾选升级年级</button></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑦ 名单模板与导入 ============ -->
+<section class="screen" id="s7">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-grp">
+          <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▾</span></div>
+          <div class="nav-sub">
+            <div class="nav-it sub">学生信息管理</div>
+            <div class="nav-it sub">教职工信息管理</div>
+            <div class="nav-it sub on">年级班级管理</div>
+          </div>
+        </div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">模板：年级班级班主任名单导入.xlsx（5 列）</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">年级班级班主任名单 · 模板与导入</div><div class="wb-sub">「导入年级班级班主任名单」按钮旁新增模板导出；按您提供的新模板：数字年级 / 年级 / 班级 / 班主任 / 目前代班主任</div></div>
+        <div class="wb-acts"><button class="btn gho">导出空白模板（5 列）</button><button class="btn gho">导出含示例行</button><button class="btn pri">选择文件并导入</button></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>模板样式（严格按您提供的 Excel）</h3>
+          <div class="tpl-xlsx">
+            <table>
+              <tr><td class="rowno">1</td><td class="colh">数字年级</td><td class="colh">年级</td><td class="colh">班级</td><td class="colh">班主任</td><td class="colh">目前代班主任</td></tr>
+              <tr><td class="rowno">2</td><td>2026级</td><td>七年级</td><td>1班</td><td>张三</td><td>李四</td></tr>
+            </table>
+          </div>
+          <div class="note" style="margin-top:8px">第 2 行为示例行（<b>2026级 / 七年级 / 1班 / 张三 / 李四</b>），与您给的示例图一致；导出空白模板只保留表头，导出含示例行则带这一行供老师照着填。导入时自动跳过示例行或按「数字年级+班级」覆盖更新。</div>
+          <div class="tpl-note-box" style="margin-top:10px">
+            <div class="tpl-note"><b>数字年级</b>：如 2026级。升年级、显示「九年级（2024级）」都依赖它，必填。</div>
+            <div class="tpl-note"><b>年级</b>：当前年级名（七年级 / 八年级 / 九年级），导入时与数字年级核对。</div>
+            <div class="tpl-note"><b>班级</b>：如 1班、2班（也识别「1班」纯数字写法）。</div>
+            <div class="tpl-note"><b>班主任</b>：本班班主任姓名，用于辅导记录、台账、危机表自动带入。</div>
+            <div class="tpl-note" style="grid-column:1/-1"><b>目前代班主任</b>：选填。有代班主任时，自动带出（辅导记录「班主任」、台账「班主任」列、危机登记表「班主任」）<b>优先取目前代班主任，没有才取班主任</b>；示例里 3班 班主任张三、代班主任李四，则界面显示「李四（代）」，需要时可在记录里手动改回张三。</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>导入后怎么用</h3>
+          <ol class="rule-list">
+            <li><b>哪里可以导入：</b>①「班主任/科任老师反馈」页 → 导入年级班级班主任名单；②「用户管理 → 年级班级管理」页 → 导入名单；③「学生信息」页原有按钮保留。三处共用同一份名单。</li>
+            <li><b>合并规则：</b>同一「数字年级 + 班级」更新班主任 / 目前代班主任；新班级自动新增；导出前会先提示将新增/更新多少条。</li>
+            <li><b>自动带出：</b>辅导记录、危机评估访谈、预警登记表、班主任反馈选「年级 + 班级」后自动带出班主任；有代班主任时优先带代班主任，可删除改填科任老师（与上期一致）。</li>
+            <li><b>教职工信息：</b>名单里的班主任姓名自动出现在「用户管理 → 教职工信息管理 → 班主任管理」里，按姓名合并。</li>
+            <li><b>旧模板兼容：</b>之前 4 列（数字级 / 年级 / 班级 / 班主任）格式仍可导入，「目前代班主任」按空处理。</li>
+          </ol>
+          <div class="callout green" style="margin:10px 0 0"><b>示例行核对：</b>您提供的《年级班级班主任名单导入.xlsx》共 Sheet1，A1:E2，表头 5 列，第 2 行为示例；没有合并单元格，没有下拉校验，无批注说明（数据中未提供说明文字，无法确认是否另有填写要求）。</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑧ 用户管理 · 教职工信息（班主任管理） ============ -->
+<section class="screen" id="s8">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-grp">
+          <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▾</span></div>
+          <div class="nav-sub">
+            <div class="nav-it sub">学生信息管理</div>
+            <div class="nav-it sub on">教职工信息管理</div>
+            <div class="nav-it sub">年级班级管理</div>
+          </div>
+        </div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">原「学生信息」一级入口改为「用户管理」<br>下设 3 个子模块</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div class="person-head"><div class="avatar">管</div><div><div class="wb-title">用户管理 <span style="font-size:13px;font-weight:600;color:var(--ink3)">· 教职工信息管理</span></div><div class="wb-sub">「用户管理」下分：学生信息管理 / 教职工信息管理 / 年级班级管理；教职工信息管理先做「班主任管理」，其他教职工后续再扩展</div></div></div>
+        <div class="wb-acts"><button class="btn gho">导出班主任名单模板</button><button class="btn gho">导入名单</button><button class="btn pri">＋ 新增班主任</button></div>
+      </div>
+      <div class="sub-tabs"><span class="on">班主任管理</span><span>其他教职工（后续开放）</span></div>
+      <div class="stats">
+        <div class="stat"><div class="sv">12</div><div class="sl">班主任人数</div></div>
+        <div class="stat"><div class="sv">2</div><div class="sl">目前代班主任</div></div>
+        <div class="stat"><div class="sv">14</div><div class="sl">关联班级数</div></div>
+        <div class="stat"><div class="sv">3</div><div class="sl">同时带 2 个班</div></div>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <div class="search"><span>⌕</span><input placeholder="搜索班主任姓名 / 班级 / 电话…"></div>
+          <div class="chips"><button class="chip on">全部</button><button class="chip">班主任</button><button class="chip">目前代班主任</button></div>
+        </div>
+        <table>
+          <thead><tr><th>姓名</th><th>联系电话（示例脱敏）</th><th>班主任班级</th><th>目前代班主任班级</th><th>来源</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td><b>张三</b></td><td>138****0001</td><td>2026级3班</td><td>—</td><td><span class="badge gray">名单导入</span></td><td><span class="link">编辑</span> · <span class="link">设为代班主任</span></td></tr>
+            <tr><td><b>李四</b></td><td>138****0002</td><td>2026级4班</td><td><span class="wl wl2" style="height:20px"><span class="wd"></span>2026级3班</span></td><td><span class="badge gray">名单导入</span></td><td><span class="link">编辑</span> · <span class="link">解除代班</span></td></tr>
+            <tr><td><b>王老师</b></td><td>138****0003</td><td>2025级1班</td><td>—</td><td><span class="badge gray">名单导入</span></td><td><span class="link">编辑</span> · <span class="link">设为代班主任</span></td></tr>
+            <tr><td><b>陈老师</b></td><td>138****0004</td><td>2024级11班</td><td>—</td><td><span class="badge gray">名单导入</span></td><td><span class="link">编辑</span> · <span class="link">设为代班主任</span></td></tr>
+            <tr><td><b>周老师</b></td><td>135****7788</td><td>—</td><td>—</td><td><span class="badge b">手动新增（科任）</span></td><td><span class="link">编辑</span> · <span class="link">删除</span></td></tr>
+          </tbody>
+        </table>
+        <div class="note" style="margin-top:8px">班主任来自《年级班级班主任名单》自动合并；电话为示例脱敏格式，真实号码保存在本机 data.json，不上传。设为代班主任后，对应班级的「目前代班主任」更新，并优先用于辅导记录、台账与危机表的自动带出。</div>
+      </div>
+      <div class="grid3">
+        <div class="card" style="margin:0"><h3>学生信息管理</h3><div class="note">即原「学生信息」页：名单导入、9 项筛选、点学号看档案。入口从一级导航移到「用户管理」子菜单。</div></div>
+        <div class="card" style="margin:0"><h3>教职工信息管理</h3><div class="note">本期先做「班主任管理」：名单自动生成、可改电话、设/解代班主任；「其他教职工」预留标签页。</div></div>
+        <div class="card" style="margin:0"><h3>年级班级管理</h3><div class="note">年级班级增删、学年升级提醒、毕业标记、名单模板导出/导入（见效果图 ⑥⑦）。</div></div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑨ 辅导记录调整 ============ -->
+<section class="screen" id="s9">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it on"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">编辑窗口改动：年级班级分开 / 情况三项 / 预警联动两张表</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">辅导记录编辑窗口（改动示意）</div><div class="wb-sub">需求 6：年级与班级分开，年级显示「九年级（2024级）」；需求 9：去掉「符合心理障碍」；需求 10：选预警级别后自动生成/追加危机表</div></div>
+        <div class="wb-acts"><button class="btn gho">取消</button><button class="btn pri">保存记录</button></div>
+      </div>
+      <div class="two-pane">
+        <div class="card form-card">
+          <div class="form-sec"><span class="dot"></span>基本信息</div>
+          <div class="fgrid c3">
+            <div class="fld2"><label>姓名（学号） <em>从名单选择</em></label><input class="inp auto" value="20260101 示例学生甲"></div>
+            <div class="fld2"><label>性别</label><select class="inp"><option>女</option><option>男</option></select></div>
+            <div class="fld2"><label>年龄</label><input class="inp" value="14"></div>
+            <div class="fld2"><label>年级 <em>原为班级输入框，现分开</em></label><select class="inp"><option>七年级（2026级）</option><option>八年级（2025级）</option><option>九年级（2024级）</option></select></div>
+            <div class="fld2"><label>班级</label><select class="inp"><option>3班</option><option>1班</option><option>2班</option></select></div>
+            <div class="fld2"><label>班主任 <em>自动</em></label><input class="inp auto" value="张三（目前代班主任：李四）"></div>
+            <div class="fld2"><label>辅导老师</label><input class="inp auto" value="李老师"></div>
+            <div class="fld2"><label>辅导日期</label><input class="inp" value="2026-12-24"></div>
+            <div class="fld2"><label>节次</label><input class="inp" value="第3节"></div>
+            <div class="fld2"><label>咨询时长</label><input class="inp" value="45 分钟"></div>
+            <div class="fld2"><label>咨询次数</label><input class="inp" value="第 2 次"></div>
+            <div class="fld2"><label>健康状况</label><input class="inp" value="良好"></div>
+          </div>
+          <div class="note" style="margin-top:7px">导出 Word 时：年级/班级按模板拆到「级 / 班」两格；台账按「七年级（2026级）」「3班」两列显示（格式示例：九年级（2024级） / 11班）。学生名单里若改过年级班级，这里默认带入最新值。</div>
+
+          <div class="form-sec"><span class="dot"></span>情况 <span class="badge new">去掉「符合心理障碍」</span></div>
+          <div class="chips" style="gap:8px">
+            <button class="chip">一般情况</button>
+            <button class="chip">紧急情况</button>
+            <button class="chip on">危险情况</button>
+          </div>
+          <div class="fld2" style="margin-top:8px"><label>危机干预情况 <em>情况=危险情况时出现，写入台账「辅导情况」</em></label><textarea class="ta auto">情绪波动明显，已启动家校联动并每周跟进。</textarea></div>
+
+          <div class="form-sec"><span class="dot"></span>预警级别 <span class="auto-tag">选任意预警级别即触发联动</span></div>
+          <div class="chips" style="gap:8px">
+            <button class="wchip c0"><span class="wd"></span>无预警</button>
+            <button class="wchip c1"><span class="wd"></span>一般预警</button>
+            <button class="wchip c2 on"><span class="wd"></span>重点预警</button>
+            <button class="wchip c3"><span class="wd"></span>特别预警</button>
+          </div>
+          <div class="callout" style="margin:12px 0 0;border-style:solid;border-color:rgba(181,115,63,.35)">
+            <b>保存后将自动联动（本示例：该生第 2 次预警）：</b><br>
+            ① 该生 <b>已有</b>《学生心理危机评估访谈记录表》→ <b>不重复生成</b>；<br>
+            ② 自动追加到《学生心理危机预警登记表》：异常心理与行为表现、心理评估访谈记录（含本次辅导摘要 + 班主任反馈），已有条目保留；<br>
+            ③ 预警学生名单 / 学生档案 / 自动台账的预警级别同步为「重点预警」（橙色）。<br>
+            <span style="color:var(--ink3)">若改成「无预警」再保存：不再追加登记表，已生成的表保留不删（可手动删除）。</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="card" style="border-color:rgba(181,115,63,.3)">
+            <h3 style="display:flex;align-items:center;gap:6px"><span class="badge new">首次预警</span> 会自动生成两份表</h3>
+            <div class="flow" style="flex-direction:column;gap:6px">
+              <div class="fbox hot"><b>辅导记录保存</b><small>示例学生乙 · 预警级别 = 一般预警（黄）</small></div>
+              <div class="arrow-down">↓</div>
+              <div class="fbox green"><b>生成《学生心理危机评估访谈记录表》</b><small>预填：姓名/性别/年级班级/班主任/家长电话（花名册）/ 访谈时间 / C 访谈内容（辅导记录归纳）/ D 访谈结果 / 危机等级；A 量表得分、父母婚姻等留空待填</small></div>
+              <div class="arrow-down">↓</div>
+              <div class="fbox"><b>建立《学生心理危机预警登记表》</b><small>基本资料自动带入；异常心理与行为表现、心理评估访谈记录写入第 1 条；之后每次更新继续追加</small></div>
+              <div class="arrow-down">↓</div>
+              <div class="fbox"><b>进入「危机学生跟进」可继续建档</b><small>预警名单、学生档案、台账同步显示预警颜色</small></div>
+            </div>
+          </div>
+          <div class="card" style="border-color:rgba(181,115,63,.3)">
+            <h3 style="display:flex;align-items:center;gap:6px"><span class="badge">第 2 次及以后</span> 只追加登记表</h3>
+            <div class="flow" style="flex-direction:column;gap:6px">
+              <div class="fbox hot"><b>辅导记录保存</b><small>示例学生甲 · 预警级别 = 重点预警（橙）</small></div>
+              <div class="arrow-down">↓</div>
+              <div class="fbox" style="border-style:dashed"><b>已有评估访谈记录表 → 不新建</b><small>界面提示“该生已有评估访谈记录表，本次不再生成”</small></div>
+              <div class="arrow-down">↓</div>
+              <div class="fbox green"><b>《学生心理危机预警登记表》追加</b><small>心理评估访谈记录追加 1 行（时间 + 辅导摘要 + 班主任反馈）；异常心理与行为表现追加本次内容；表格行数每次累加</small></div>
+            </div>
+          </div>
+          <div class="note">详细规则与待你确认的 6 个问题见效果图 ⑩。</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑩ 预警联动规则（我的理解） ============ -->
+<section class="screen" id="s10">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it on"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">本页为需求 10 的规则说明<br>确认后按此开发</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">需求 10 · 预警自动联动规则（我的理解）</div><div class="wb-sub">先请确认本页规则与 6 个待定问题，确认后再开始写代码</div></div>
+      </div>
+
+      <div class="card">
+        <h3>一、完整流程</h3>
+        <div class="flow">
+          <div class="fbox hot"><b>辅导记录保存</b><small>首次卡 / 跟进卡 / 危机跟进卡</small></div>
+          <div class="farrow">→</div>
+          <div class="fbox"><b>预警级别 ≠ 无预警？</b><small>一般 / 重点 / 特别任一即是；无预警不触发</small></div>
+          <div class="farrow">→</div>
+          <div class="fbox"><b>该生是否已有评估访谈记录表？</b><small>按学号 + 姓名判断</small></div>
+          <div class="farrow">→</div>
+          <div style="display:flex;flex-direction:column;gap:6px;flex:1.25;min-width:230px">
+            <div class="fbox green"><b>否（首次预警）</b><small>自动生成《学生心理危机评估访谈记录表》草稿并预填；之后可在危机干预记录里补充 A 项量表等</small></div>
+            <div class="fbox"><b>是（第 2 次及以后）</b><small>不新建访谈表，只提示“已有访谈记录表”</small></div>
+          </div>
+          <div class="farrow">→</div>
+          <div class="fbox redbox"><b>《学生心理危机预警登记表》</b><small>首次：创建并写入第 1 条；之后每次预警：在对应分区<b>追加</b>一行，不覆盖历史；只保留一份汇总表</small></div>
+          <div class="farrow">→</div>
+          <div class="fbox"><b>同步各处</b><small>预警学生名单（颜色标识）、学生档案、自动台账「预警级别」列、危机学生跟进</small></div>
+        </div>
+        <div class="note" style="margin-top:8px"><b>自动填表的数据来源：</b>学生花名册（学号、姓名、性别、出生日期、家庭联系人电话）＋ 年级班级班主任名单（班主任 / 目前代班主任）＋ 班主任/科任老师反馈 ＋ 辅导记录（主诉、评估、学生自述、原因分析、辅导过程、辅导效果、处理意见、危机干预情况、日期、辅导老师）＋ 家校共育 / 联席会议（会议与家校联动进程）＋ 危机学生跟进（干预进程）；普查数据接口未接前，「心理测评情况」留空。</div>
+      </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>二、两张表的分工与写法</h3>
+          <table class="rule-tbl">
+            <thead><tr><th>表</th><th>什么时候动</th><th>写什么 / 从哪来</th></tr></thead>
+            <tbody>
+              <tr><td>1</td><td><b>学生心理危机评估访谈记录表</b><br><span class="note">（原心理评估访谈记录表）</span></td><td>每个学生<b>只在首次预警时生成一份</b>；之后预警不再新建。<br>预填：姓名（学号）/ 性别 / 年级班级 / 班主任 / 访谈时间（=辅导日期+起止时间）/ 访谈老师（=辅导老师）/ C 访谈内容记录（自动归纳 7 项）/ D 访谈结果描述（自动归纳）/ 危机等级（=预警级别）；<br>B 班主任观察与筛查记录（带入该生教师反馈原文）；<br>A 量表得分、父母婚姻、亲子关系：<b>有明确数据才填，否则留空待补</b>，不推断。</td></tr>
+              <tr><td>2</td><td><b>学生心理危机预警登记表</b><br><span class="note">（汇总表，每个学生一份）</span></td><td>首次预警创建；<b>每次</b>预警（含危机干预记录保存、评估访谈表保存）都往对应分区追加：<br>· 异常心理与行为表现：序号 / 反馈人（班主任、心理老师、科任老师）/ 具体描述；<br>· 心理评估访谈记录：序号 / 时间 / 情况 —— 含<b>辅导记录摘要 + 班主任反馈内容</b>（你特别提到的部分）；<br>· 评估工作会议情况、联合干预会议情况 ← 联席会议 / 家校共育有记录则追加；<br>· 干预进程 ← 危机学生跟进；家校联动进程 ← 家校共育；<br>· 基本信息（姓名/性别/出生年月/班级/班主任/家长姓名与电话）自动带入；心理测评情况、重大生活事件无数据就留空。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <div class="card">
+            <h3>三、我会照此执行的规则</h3>
+            <ol class="rule-list">
+              <li><b>触发点</b>：辅导记录保存（新建或编辑）时，预警级别为 一般 / 重点 / 特别任一；新增危机干预记录同步触发。</li>
+              <li><b>首次判定</b>：该生尚无《学生心理危机评估访谈记录表》→ 首次；已有 → 后续。</li>
+              <li><b>登记表只追加</b>：按「学号 + 姓名」归并；追加时记录来源与时间，旧行不覆盖、不乱序。</li>
+              <li><b>重复保存不重复追加</b>：同一条辅导记录多次编辑保存，只更新它对应的那一条，不产生重复行。</li>
+              <li><b>自动文字都标注「自动」</b>：由规则归纳的内容用绿色底提示，老师可直接改后再保存。</li>
+              <li><b>没有依据不编造</b>：花名册里没有的字段（如父母婚姻、量表得分、重大生活事件）保持空白，并写明“数据中未提供”。</li>
+              <li><b>导出</b>：登记表导出 Word 永远是最新汇总；访谈表每生一份，文件名带姓名与日期。</li>
+            </ol>
+          </div>
+          <div class="ask-box" style="background:#F2F7EF;border-color:#C4D9BA">
+            <b>四、已确认的规则（2026-12-29 你已逐条确认）：</b><br>
+            1. “首次”＝<b>有过任何预警记录 或 有标注为预警的辅导记录</b>；都没有才算首次。<br>
+            2. 预警级别改回「无预警」：<b>已生成的评估访谈表与预警登记表保留不删，只是停止追加</b>。<br>
+            3. 登记表「续表」四块（评估工作会议 / 联合干预会议 / 干预进程 / 家校联动进程）按 联席会议 / 家校共育 / 危机学生跟进 <b>自动追加</b>。<br>
+            4. 家长姓名与电话按 家庭联系人①→父、②→母 <b>先带入，也可手动改</b>。<br>
+            5. 选了预警就<b>按辅导记录内容自动填写两张表</b>；A 项量表分等信息没有就<b>空着</b>（不编造）。<br>
+            6. 颜色按 <b>无=绿、一般=黄、重点=橙、特别=红</b>，随设置里的级别名称对应。<br>
+            <span style="color:#5F7A52">补充确认：<b>这些表格里的板块可以自由删除</b>（保留「＋增加板块」的接口，方便以后有序接入新板块）；升级提醒、备份、年级写法等默认做法按建议执行。</span>
+          </div>
+        </div>
+      </div>
+      <div class="callout" style="margin-top:12px"><b>本页只说明规则，未改任何代码；</b>正式开发顺序：① 导航可排序改名 → ② 危机两张表与自动联动 → ③ 台账/预警颜色 → ④ 名单模板与年级班级管理/用户管理 → ⑤ 辅导记录调整（合并为一张卡，先看单图效果图）。</div>
+    </main>
+  </div>
+</section>
+
+<!-- ============ ⑪ 预警学生名单 · 颜色辨识 ============ -->
+<section class="screen" id="s11">
+  <div class="wb">
+    <aside class="wb-side">
+      <div class="brand"><div class="blogo">心</div><div><div class="bname">心理辅导工作台</div><div class="bsub">英德市实验中学</div></div></div>
+      <nav class="wb-nav">
+        <div class="nav-it"><span class="ni">▦</span><span class="nt">辅导预约</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心育课课程表</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">辅导记录</span></div>
+        <div class="nav-it"><span class="ni">☰</span><span class="nt">用户管理</span><span class="caret">▸</span></div>
+        <div class="nav-it"><span class="ni">▤</span><span class="nt">班主任/科任老师反馈</span></div>
+        <div class="nav-it"><span class="ni">⌂</span><span class="nt">家校共育记录</span></div>
+        <div class="nav-it"><span class="ni">◈</span><span class="nt">危机干预记录</span></div>
+        <div class="nav-it"><span class="ni">♡</span><span class="nt">危机学生跟进</span></div>
+        <div class="nav-it on"><span class="ni">☷</span><span class="nt">预警学生名单</span></div>
+        <div class="nav-it"><span class="ni">▥</span><span class="nt">心理普查数据</span></div>
+      </nav>
+      <div class="wb-foot">预警颜色与台账、档案、危机记录统一<br>绿=无 · 黄=一般 · 橙=重点 · 红=特别</div>
+    </aside>
+    <main class="wb-main">
+      <div class="wb-head">
+        <div><div class="wb-title">预警学生名单</div><div class="wb-sub">按预警级别自动汇总，并用颜色一眼区分：无=绿、一般预警=黄、重点预警=橙、特别预警=红</div></div>
+        <div class="wb-acts"><button class="btn gho">导出名单 Excel</button><button class="btn pri">查看危机登记表</button></div>
+      </div>
+      <div class="card" style="padding:12px 15px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span style="font-size:12px;font-weight:700;color:var(--ink2);margin-right:4px">颜色图例（与截图一致）</span>
+          <span class="wl wl0" style="height:28px;padding:0 14px;font-size:12.5px"><span class="wd"></span>无预警</span>
+          <span class="wl wl1" style="height:28px;padding:0 14px;font-size:12.5px"><span class="wd"></span>一般预警</span>
+          <span class="wl wl2" style="height:28px;padding:0 14px;font-size:12.5px"><span class="wd"></span>重点预警</span>
+          <span class="wl wl3" style="height:28px;padding:0 14px;font-size:12.5px"><span class="wd"></span>特别预警（最高级）</span>
+          <span class="note" style="margin-left:auto">颜色可在 设置 → 预警级别 里改；改了名称，颜色仍跟随对应级别</span>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat" style="border-left:4px solid #5B9A79"><div class="sv">0</div><div class="sl">无预警（不列入）</div></div>
+        <div class="stat" style="border-left:4px solid #E2B63D"><div class="sv" style="color:#8A6A16">1</div><div class="sl">一般预警</div></div>
+        <div class="stat" style="border-left:4px solid #E58E3F"><div class="sv" style="color:#8A4A12">1</div><div class="sl">重点预警</div></div>
+        <div class="stat" style="border-left:4px solid #D9534A"><div class="sv" style="color:#B24B3A">1</div><div class="sl">特别预警</div></div>
+      </div>
+      <div class="toolbar">
+        <div class="search"><span>⌕</span><input placeholder="搜索学号 / 姓名 / 年级班级 / 班主任…"></div>
+        <div class="chips">
+          <button class="chip on">全部预警（3）</button>
+          <button class="chip c1">一般预警</button>
+          <button class="chip c2">重点预警</button>
+          <button class="chip c3">特别预警</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table>
+          <thead><tr><th>学号</th><th>姓名</th><th>年级</th><th>班级</th><th>预警级别</th><th>最近更新</th><th>来源</th><th>班主任</th><th>跟进状态</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="link">20250208</span></td><td><b>示例学生乙</b></td><td>八年级（2025级）</td><td>1班</td>
+              <td><span class="wl wl1"><span class="wd"></span>一般预警</span></td><td>2026-12-20</td><td>辅导记录</td><td>王老师</td><td><span class="badge g">已建档</span></td><td><span class="link">查看档案</span></td>
+            </tr>
+            <tr>
+              <td><span class="link">20260101</span></td><td><b>示例学生甲</b></td><td>七年级（2026级）</td><td>3班</td>
+              <td><span class="wl wl2"><span class="wd"></span>重点预警</span></td><td>2026-12-24</td><td>辅导记录 + 访谈</td><td>张三（代：李四）</td><td><span class="badge g">跟进中</span></td><td><span class="link">查看档案</span></td>
+            </tr>
+            <tr>
+              <td><span class="link">20241105</span></td><td><b>示例学生丙</b></td><td>九年级（2024级）</td><td>11班</td>
+              <td><span class="wl wl3"><span class="wd"></span>特别预警</span></td><td>2026-12-26</td><td>辅导记录</td><td>陈老师</td><td><span class="badge r">待补访谈表</span></td><td><span class="link">查看档案</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="grid2" style="margin-top:12px">
+        <div class="callout" style="margin:0"><b>哪些地方统一用这套颜色：</b>① 预警学生名单（本页）；② 危机干预记录列表与筛选；③ 辅导记录列表的预警徽标；④ 自动台账「预警级别」列；⑤ 学生档案头部与危机登记表抬头；⑥ 辅导记录编辑窗口的预警级别选项。</div>
+        <div class="callout green" style="margin:0"><b>名单怎么来：</b>由辅导记录所选预警级别自动汇总（同一学生取最新一条记录的预警级别）；「无预警」不列入本名单，但记录、档案里仍显示绿色「无预警」。级别名称在设置里改名后，颜色随名称对应的级别保留。</div>
+      </div>
+    </main>
+  </div>
+</section>
+
+</div>
+<script>
+(function(){
+  /* 顶部画面切换 */
+  var tabs = document.querySelectorAll('#topTabs button');
+  function show(id){
+    tabs.forEach(function(x){ x.classList.remove('on'); });
+    document.querySelectorAll('.screen').forEach(function(s){ s.classList.remove('on'); });
+    var el = document.getElementById(id);
+    if (el) el.classList.add('on');
+    var tb = document.querySelector('#topTabs button[data-s="' + id + '"]');
+    if (tb) tb.classList.add('on');
+  }
+  var q = (location.search || '').replace(/^\?/, '').replace(/^s/, '');
+  var h = (location.hash || '').replace(/^#/, '');
+  if (/^s?\d+$/.test(q)) show(q.charAt(0) === 's' ? q : 's' + q);
+  else if (/^s\d+$/.test(h)) show(h);
+  tabs.forEach(function(b){
+    b.addEventListener('click', function(){
+      tabs.forEach(function(x){ x.classList.remove('on'); });
+      show(b.getAttribute('data-s'));
+      window.scrollTo({top:0,behavior:'instant'});
+    });
+  });
+  /* ① 侧栏编辑：上下移动 + 拖动排序（示意可交互） */
+  var list = document.getElementById('navEdit');
+  if (list) {
+    function rows(){ return Array.prototype.slice.call(list.querySelectorAll('.ed-row')); }
+    list.addEventListener('click', function(e){
+      var btn = e.target.closest ? e.target.closest('.mv') : null;
+      if (!btn) return;
+      var row = btn.closest('.ed-row');
+      if (btn.getAttribute('data-mv') === 'up' && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+      if (btn.getAttribute('data-mv') === 'down' && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+    });
+    var dragEl = null;
+    list.addEventListener('dragstart', function(e){ dragEl = e.target.closest ? e.target.closest('.ed-row') : null; if (dragEl) { dragEl.classList.add('dragging'); try { e.dataTransfer.setData('text/plain','row'); e.dataTransfer.effectAllowed = 'move'; } catch (x) {} } });
+    list.addEventListener('dragend', function(){ if (dragEl) dragEl.classList.remove('dragging'); dragEl = null; });
+    list.addEventListener('dragover', function(e){
+      e.preventDefault();
+      if (!dragEl) return;
+      var t = e.target.closest ? e.target.closest('.ed-row') : null;
+      if (!t || t === dragEl) return;
+      var r = t.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) list.insertBefore(dragEl, t); else list.insertBefore(dragEl, t.nextSibling);
+    });
+    var save = document.getElementById('navSave');
+    if (save) save.addEventListener('click', function(){ save.textContent = '已保存（示意）'; setTimeout(function(){ save.textContent = '保存排序'; }, 1400); });
+  }
+})();
+</script>
+</body>
+</html>

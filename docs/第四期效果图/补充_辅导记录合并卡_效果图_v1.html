@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>补充效果图 · 辅导记录合并卡 v1</title>
+<style>
+:root{
+  --bg:#F6F0E6; --side:#EFE6D8; --card:#FFFDF9; --line:rgba(120,95,70,.14);
+  --ink:#4A3F33; --ink2:#7C6C5B; --ink3:#A79888;
+  --pri:#B5733F; --pri-soft:#F6E7D7; --green:#5B9A79; --green-soft:#E8F1EA;
+  --amber:#DF9B35; --red:#C95A48; --red-soft:#F9E8E4; --blue:#6B8AA8; --blue-soft:#E9EFF5;
+  --lv1:#FBF0CF; --lv1t:#7A5A10; --lv1b:#EBCB72;
+  --lv2:#FCE0C4; --lv2t:#8A4A12; --lv2b:#F0B985;
+  --lv3:#D9534A;
+  --hl:#B24B3A;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#EDE5D8;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;font-size:13.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select,textarea{font-family:inherit}
+.board{width:1360px;max-width:100%;margin:22px auto 36px;padding:0 22px}
+.board-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.board-head h1{font-size:17px;font-weight:700;margin:0;letter-spacing:.3px}
+.board-head .sub{font-size:12px;color:var(--ink2);margin-top:3px;line-height:1.7}
+.board-head .tag{font-size:11px;font-weight:700;color:#8A5E37;background:rgba(181,115,63,.1);border:1px dashed rgba(181,115,63,.4);border-radius:999px;padding:4px 11px;white-space:nowrap}
+
+/* 编辑窗口 */
+.win{width:1060px;max-width:100%;margin:0 auto;background:var(--bg);border-radius:16px;overflow:hidden;border:1px solid rgba(120,95,70,.22);box-shadow:0 14px 46px rgba(67,56,45,.20)}
+.win-top{background:#43382D;color:#F7F1E8;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wlogo{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex:none}
+.wtitle{font-size:15px;font-weight:700;line-height:1.25}
+.wsub{font-size:11px;color:#CDBFAD;margin-top:1px}
+.merged{display:inline-flex;align-items:center;gap:6px;margin-left:6px;height:26px;padding:0 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(246,231,215,.16);color:#FBEBD9;border:1px solid rgba(246,231,215,.35)}
+.wacts{margin-left:auto;display:flex;gap:8px}
+.wbtn{display:inline-flex;align-items:center;justify-content:center;height:31px;padding:0 13px;border-radius:9px;font-size:12.5px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.wbtn.gho{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22);color:#F2E9DC}
+.wbtn.pri{background:linear-gradient(135deg,#D0945F,#BB7A48);color:#fff;box-shadow:0 3px 9px rgba(0,0,0,.18)}
+.win-body{padding:15px 20px 20px}
+.tipline{font-size:11.5px;color:#8A5E37;background:rgba(181,115,63,.07);border:1px dashed rgba(181,115,63,.32);border-radius:9px;padding:7px 11px;margin-bottom:12px;line-height:1.7}
+.tipline b{color:var(--pri)}
+
+/* 板块卡片 */
+.card2{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 15px 14px;box-shadow:0 2px 12px rgba(120,95,70,.05);margin-bottom:11px;position:relative}
+.card-h{display:flex;align-items:center;gap:7px;margin:0 0 9px}
+.card-h .dot{width:7px;height:7px;border-radius:50%;background:var(--pri);flex:none}
+.card-h h3{margin:0;font-size:13.5px;font-weight:700}
+.card-h .hint{font-size:10.5px;color:var(--ink3);font-weight:600}
+.sec-tools{margin-left:auto;display:flex;align-items:center;gap:2px;opacity:.55}
+.card2:hover .sec-tools{opacity:.9}
+.sec-tools .st{width:19px;height:18px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:var(--ink3);background:transparent}
+.sec-tools .st:hover{background:var(--pri-soft);color:var(--pri)}
+.sec-tools .drag{cursor:grab;font-size:11px;padding:0 2px;color:var(--ink3);user-select:none}
+.sec-tools .sep{width:1px;height:11px;background:var(--line);margin:0 3px}
+.sec-tools .del{font-size:11px}
+.sec-tools .del:hover{background:var(--red-soft);color:var(--red)}
+
+/* 字段 */
+.fgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px}
+.fld{display:flex;flex-direction:column;gap:3px;min-width:0}
+.fld.full{grid-column:1/-1}
+.fld.span2{grid-column:span 2}
+.fld label{font-size:11.5px;font-weight:700;color:var(--ink2);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.fld label em{font-style:normal;font-weight:600;color:var(--ink3);font-size:10.5px}
+.fld label .req{color:var(--red)}
+.inp2{height:31px;border:1px solid rgba(120,95,70,.2);border-radius:8px;background:#fff;padding:0 9px;font-size:12.5px;color:var(--ink);display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+select.inp2{width:100%;appearance:auto}
+textarea.ta2{border:1px solid rgba(120,95,70,.2);border-radius:8px;background:#fff;padding:7px 9px;font-size:12.5px;color:var(--ink);min-height:50px;resize:none;line-height:1.6;width:100%}
+.inp2.auto{background:#FBF6EF}
+.inp2.plain{padding:0;border:0;background:transparent;font-size:12.5px;color:var(--ink)}
+.hl{outline:2px solid rgba(178,75,58,.45);outline-offset:1px;background:#FFF9F3 !important}
+.hlbox{border:2px solid rgba(178,75,58,.55);border-radius:10px;background:#FFF9F3;padding:4px 6px;margin:-4px -6px}
+.mark{display:inline-flex;align-items:center;justify-content:center;height:17px;min-width:17px;padding:0 5px;border-radius:999px;background:var(--hl);color:#fff;font-size:10px;font-weight:700;letter-spacing:.2px;flex:none}
+
+/* 数字步进 */
+.numrow{display:inline-flex;align-items:center;height:31px;border:1px solid rgba(120,95,70,.2);border-radius:8px;background:#fff;overflow:hidden;width:fit-content}
+.numrow button{width:27px;height:100%;font-size:14px;line-height:1;color:var(--ink2);background:#F7F0E6}
+.numrow button:hover{background:var(--pri-soft);color:var(--pri)}
+.numrow input{width:44px;height:100%;border:0;text-align:center;font-size:12.5px;font-weight:700;color:var(--ink);outline:0;background:#fff}
+.numrow .ul{padding:0 0 0 8px;font-size:11.5px;font-weight:600;color:var(--ink2)}
+.numrow .ur{padding:0 8px 0 2px;font-size:11.5px;font-weight:600;color:var(--ink3)}
+
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{height:28px;padding:0 11px;border-radius:999px;font-size:11.5px;font-weight:600;color:var(--ink2);background:rgba(255,253,249,.8);border:1px solid var(--line)}
+.chip.on{background:var(--pri-soft);border-color:rgba(181,115,63,.35);color:var(--pri)}
+.wchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:11.5px;font-weight:700;border:1.5px solid var(--line);background:rgba(255,253,249,.85);color:var(--ink2)}
+.wchip .wd{width:8px;height:8px;border-radius:50%}
+.wchip.c0 .wd{background:var(--green)}
+.wchip.c1 .wd{background:#E2B63D}
+.wchip.c2 .wd{background:#E58E3F}
+.wchip.c3 .wd{background:#D9534A}
+.wchip.on.c2{background:var(--lv2);border-color:var(--lv2b);color:var(--lv2t)}
+
+/* 节次下拉预览 */
+.slotbox{margin-top:9px;background:#FBF6EF;border:1px dashed rgba(181,115,63,.35);border-radius:10px;padding:8px 10px}
+.slotbox .st{font-size:11px;font-weight:700;color:#8A5E37;margin-bottom:5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.slotbox .st em{font-style:normal;font-weight:600;color:var(--ink3);font-size:10.5px}
+.slots{display:flex;flex-wrap:wrap;gap:4px}
+.slot{display:inline-flex;align-items:center;gap:4px;height:23px;padding:0 8px;border-radius:7px;font-size:10.5px;font-weight:600;color:var(--ink2);background:#fff;border:1px solid var(--line);white-space:nowrap}
+.slot small{font-size:9.5px;color:var(--ink3);font-weight:600}
+.slot.on{background:var(--pri-soft);border-color:rgba(181,115,63,.45);color:var(--pri)}
+.slot.on small{color:#A9764B}
+.lock{color:var(--ink3);font-size:10.5px;font-weight:600}
+
+/* 添加板块 */
+.addblock{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:1.5px dashed rgba(181,115,63,.45);border-radius:13px;color:#9A6C42;font-size:12.5px;font-weight:700;background:rgba(255,253,249,.55);margin:2px 0 2px}
+.addblock small{font-weight:600;color:var(--ink3);font-size:10.5px}
+.footline{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;font-size:11px;color:var(--ink3);text-align:center;line-height:1.7}
+
+/* 图例 */
+.legend{width:1060px;max-width:100%;margin:13px auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 16px;box-shadow:0 2px 12px rgba(120,95,70,.05)}
+.legend h4{margin:0 0 8px;font-size:13px;font-weight:700}
+.legend .items{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,auto);grid-auto-flow:column;column-gap:18px;row-gap:7px}
+.legend .it{display:flex;gap:7px;font-size:11.8px;color:var(--ink2);line-height:1.65}
+.legend .it b{color:var(--ink)}
+.legend .mark{margin-top:2px}
+.legend .ft{margin-top:9px;font-size:11px;color:#8A5E37;background:rgba(181,115,63,.07);border:1px dashed rgba(181,115,63,.32);border-radius:8px;padding:6px 10px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <h1>补充效果图：辅导记录「首次记录卡 + 追踪跟进卡」合并为一张卡</h1>
+      <div class="sub">单图效果图 v1 · 仅效果图，未改程序代码 · 红圈数字对应底部「本图改动点」</div>
+    </div>
+    <span class="tag">先看这张图，过了再开始开发</span>
+  </div>
+
+  <!-- 编辑窗口 -->
+  <div class="win">
+    <div class="win-top">
+      <div class="wlogo">心</div>
+      <div>
+        <div class="wtitle">写辅导记录</div>
+        <div class="wsub">按学校记录卡填写 · 保存后自动关闭本窗口</div>
+      </div>
+      <span class="merged"><span class="mark">①</span> 首次记录卡 + 追踪跟进卡 已合并为一张卡</span>
+      <div class="wacts">
+        <button class="wbtn gho">取消</button>
+        <button class="wbtn pri">保存记录</button>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="tipline">
+        <b>一张卡填到底：</b>不再切换「首次 / 追踪」；系统按该生已有记录自动带出 <b>第 2 次</b>（可直接改）。下面每个板块右上角都可以 <b>拖动 ⠿ 排序、↑↓ 微调、✕ 删除</b>；最下方「＋ 添加板块」是留给以后新板块的接口。
+      </div>
+
+      <!-- 基本信息 -->
+      <section class="card2">
+        <div class="card-h"><span class="dot"></span><h3>基本信息</h3>
+          <span class="hint">班级、年级、班主任从名单自动带入</span>
+          <div class="sec-tools">
+            <span class="mark">⑥</span>
+            <span class="drag" title="按住拖动调整板块顺序">⠿</span>
+            <button class="st" title="上移">↑</button>
+            <button class="st" title="下移">↓</button>
+            <span class="sep"></span>
+            <button class="st del" title="删除此板块（可在「添加板块」里恢复）">✕</button>
+          </div>
+        </div>
+        <div class="fgrid">
+          <div class="fld span2"><label>从学生名单选择 <em>选填，自动填学号 / 年级 / 班级 / 班主任</em></label><div class="inp2 auto">20260101 示例学生甲</div></div>
+          <div class="fld"><label>性别</label><div class="inp2">女</div></div>
+          <div class="fld"><label>姓名（学号） <span class="req">*</span></label><div class="inp2">20260101 示例学生甲</div></div>
+          <div class="fld"><label>年龄</label><div class="inp2">14</div></div>
+          <div class="fld"><label>健康状况</label><div class="inp2">良好</div></div>
+          <div class="fld"><label>年级 <em>格式：九年级（2024级）</em></label><div class="inp2">七年级（2026级）</div></div>
+          <div class="fld"><label>班级</label><div class="inp2">3班</div></div>
+          <div class="fld"><label>班主任 <em>自动</em></label><div class="inp2 auto">张三（代：李四）</div></div>
+          <div class="fld"><label>辅导老师</label><div class="inp2 auto">李老师</div></div>
+          <div class="fld"><label>辅导日期 <span class="req">*</span></label><div class="inp2">2026-12-24</div></div>
+
+          <div class="fld"><label><span class="mark">②</span> 辅导节次 <em>统一从「心育课课程表」节次里选</em></label>
+            <div class="hlbox">
+              <div class="inp2 hl" style="justify-content:space-between">第3节　10:00 – 10:40 <span style="color:var(--ink3);font-size:10.5px">▾</span></div>
+            </div>
+          </div>
+          <div class="fld"><label><span class="mark">③</span> 咨询时长 <em>5 分钟一格，可改</em></label>
+            <div class="hlbox" style="display:inline-flex;width:fit-content">
+              <div class="numrow hl" style="border-color:rgba(178,75,58,.45)">
+                <button>−</button><input value="40" aria-label="咨询时长（分钟）"><span class="ur">分钟</span><button>＋</button>
+              </div>
+            </div>
+            <div class="lock">默认取节次时长（40 分钟）；－/＋ 每次 5 分钟，也可直接输入任意分钟</div>
+          </div>
+          <div class="fld"><label><span class="mark">④</span> 咨询次数 <em>自由选择</em></label>
+            <div class="hlbox" style="display:inline-flex;align-items:center;gap:6px;width:fit-content">
+              <span style="font-size:12px;font-weight:700;color:var(--ink2)">第</span>
+              <div class="numrow hl" style="border-color:rgba(178,75,58,.45);width:78px">
+                <button>−</button><input value="2" aria-label="咨询次数"><button>＋</button>
+              </div>
+              <span style="font-size:12px;font-weight:700;color:var(--ink2)">次</span>
+            </div>
+            <div class="lock">新建默认「上次次数 + 1」；1–99 次随便选</div>
+          </div>
+        </div>
+
+        <div class="slotbox">
+          <div class="st"><span class="mark">②</span> 节次下拉里的选项（来自 心育课课程表，改课程表这里自动跟着变）<em>· 临时调课可选「其他」手填</em></div>
+          <div class="slots">
+            <span class="slot">第1节 <small>08:00–08:40</small></span>
+            <span class="slot">大课间 <small>08:40–09:10</small></span>
+            <span class="slot">第2节 <small>09:10–09:50</small></span>
+            <span class="slot on">第3节 <small>10:00–10:40</small></span>
+            <span class="slot">第4节 <small>10:55–11:35</small></span>
+            <span class="slot">第5节 <small>14:15–14:55</small></span>
+            <span class="slot">第6节 <small>15:10–15:50</small></span>
+            <span class="slot">第7节 <small>15:50–16:30</small></span>
+            <span class="slot">第8节 <small>16:40–17:40</small></span>
+            <span class="slot">晚修1 <small>19:00–19:30</small></span>
+            <span class="slot">晚修2 <small>19:40–20:10</small></span>
+            <span class="slot">晚修3 <small>20:20–20:50</small></span>
+            <span class="slot">晚修4 <small>20:50–21:10</small></span>
+            <span class="slot">其他（手填）</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 身份与方式 -->
+      <section class="card2">
+        <div class="card-h"><span class="dot"></span><h3>身份与方式</h3>
+          <div class="sec-tools">
+            <span class="drag" title="按住拖动调整板块顺序">⠿</span>
+            <button class="st" title="上移">↑</button><button class="st" title="下移">↓</button>
+            <span class="sep"></span><button class="st del" title="删除此板块">✕</button>
+          </div>
+        </div>
+        <div class="fgrid">
+          <div class="fld full"><label>身份</label>
+            <div class="chips"><button class="chip on">本人</button><button class="chip">家长</button><button class="chip">班主任</button><button class="chip">科任老师</button><button class="chip">其他</button></div>
+          </div>
+          <div class="fld full"><label>辅导方式</label>
+            <div class="chips"><button class="chip on">面谈</button><button class="chip">电话</button><button class="chip">微信</button><button class="chip">网络</button><button class="chip">其他</button></div>
+          </div>
+          <div class="fld"><label>联系电话 <em>选填</em></label><div class="inp2">家长或学生联系电话</div></div>
+        </div>
+      </section>
+
+      <!-- 谈话内容 -->
+      <section class="card2">
+        <div class="card-h"><span class="dot"></span><h3>谈话内容</h3>
+          <span class="hint">首次、追踪要填的都在这张卡里</span>
+          <div class="sec-tools">
+            <span class="drag" title="按住拖动调整板块顺序">⠿</span>
+            <button class="st" title="上移">↑</button><button class="st" title="下移">↓</button>
+            <span class="sep"></span><button class="st del" title="删除此板块">✕</button>
+          </div>
+        </div>
+        <div class="fgrid">
+          <div class="fld full"><label>主诉</label><textarea class="ta2" placeholder="学生/家长主诉（首次常填，之后可留空）"></textarea></div>
+          <div class="fld full"><label>已有评估或诊断</label><textarea class="ta2" placeholder="如医院诊断、心理测评结果（没有就留空）"></textarea></div>
+          <div class="fld full"><label>评估</label><textarea class="ta2" placeholder="心理老师初评"></textarea></div>
+          <div class="fld full"><label>学生自述</label><textarea class="ta2" placeholder="学生的说法与感受"></textarea></div>
+          <div class="fld full"><label>原因分析</label><textarea class="ta2" placeholder="问题背后的原因（家庭 / 学校 / 个人等）"></textarea></div>
+          <div class="fld full"><label>辅导过程</label><textarea class="ta2" placeholder="做了什么、聊了什么、用了什么方法"></textarea></div>
+          <div class="fld full"><label>辅导效果</label><textarea class="ta2" placeholder="学生当场的反应与变化"></textarea></div>
+          <div class="fld span2"><label><span class="mark">⑤</span> 本次辅导作业 <em>原追踪卡才有，现在首次也有</em></label><textarea class="ta2 hl" style="outline:2px solid rgba(178,75,58,.35);outline-offset:-1px" placeholder="留给学生的练习或小任务"></textarea></div>
+          <div class="fld"><label><span class="mark">⑤</span> 下次辅导计划 <em>原追踪卡才有</em></label><textarea class="ta2 hl" style="outline:2px solid rgba(178,75,58,.35);outline-offset:-1px" placeholder="下一步辅导重点或转介建议"></textarea></div>
+        </div>
+      </section>
+
+      <!-- 分类与评估 -->
+      <section class="card2">
+        <div class="card-h"><span class="dot"></span><h3>分类与评估</h3>
+          <div class="sec-tools">
+            <span class="drag" title="按住拖动调整板块顺序">⠿</span>
+            <button class="st" title="上移">↑</button><button class="st" title="下移">↓</button>
+            <span class="sep"></span><button class="st del" title="删除此板块">✕</button>
+          </div>
+        </div>
+        <div class="fgrid">
+          <div class="fld full"><label>求助方式 <em>可多选</em></label>
+            <div class="chips"><button class="chip on">自己求助</button><button class="chip">班主任转介</button><button class="chip on">家长求助</button><button class="chip">科任老师转介</button><button class="chip">同学转介</button><button class="chip">心理筛查</button><button class="chip">其他</button></div>
+          </div>
+          <div class="fld full"><label>问题类型 <em>可多选</em></label>
+            <div class="chips"><button class="chip on">学习压力</button><button class="chip">人际交往</button><button class="chip on">情绪困扰</button><button class="chip">亲子关系</button><button class="chip">网络沉迷</button><button class="chip">睡眠问题</button><button class="chip">其他</button></div>
+          </div>
+          <div class="fld full"><label>问题程度</label>
+            <div class="chips"><button class="chip">一般</button><button class="chip on">较重</button><button class="chip">严重</button></div>
+          </div>
+          <div class="fld full"><label>情况 <em>已去掉「符合心理障碍」</em></label>
+            <div class="chips"><button class="chip">一般情况</button><button class="chip">紧急情况</button><button class="chip on">危险情况</button></div>
+          </div>
+          <div class="fld full"><label>危机干预情况 <em>情况选「危险情况」时填写；自动写入台账「辅导情况」</em></label><textarea class="ta2" placeholder="已采取的干预与跟进安排"></textarea></div>
+          <div class="fld full"><label>预警级别 <em>选任一预警：保存后自动生成 / 追加 两张危机表</em></label>
+            <div class="chips" style="gap:6px">
+              <button class="wchip c0"><span class="wd"></span>无预警</button>
+              <button class="wchip c1"><span class="wd"></span>一般预警</button>
+              <button class="wchip c2 on"><span class="wd"></span>重点预警</button>
+              <button class="wchip c3"><span class="wd"></span>特别预警</button>
+            </div>
+          </div>
+          <div class="fld full"><label>处理意见</label>
+            <div class="chips"><button class="chip">正常</button><button class="chip on">转介</button><button class="chip">医教结合</button><button class="chip">休学</button><button class="chip">复学</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 添加板块 -->
+      <div class="addblock">＋ 添加板块 <small>预留接口：以后新增板块（如「量表得分」「转介记录」）接在这里；被删掉的板块也能从这里加回来</small></div>
+      <div class="footline">此栏不需要在软件里填写：导出的 Word 记录卡签名处保持空白，打印后由心理老师亲笔签名。</div>
+    </div>
+  </div>
+
+  <!-- 本图改动点 -->
+  <div class="legend">
+    <h4>本图改动点（对应红圈数字）</h4>
+    <div class="items">
+      <div class="it"><span class="mark">①</span><span><b>两张卡合并成一张：</b>去掉顶部「首次记录卡 / 追踪跟进卡」的切换，所有项目都在同一张表单里；新建时按该生已有记录自动带出咨询次数（没有记录就是第 1 次）。</span></div>
+      <div class="it"><span class="mark">②</span><span><b>辅导节次：</b>不再手填节次和时间，改为下拉选「第1节 … 晚修4」，选中后自动显示起止时间（如第3节 10:00–10:40）；选项跟着「心育课课程表」的节次名称与时间走，临时调课可选「其他」手填。</span></div>
+      <div class="it"><span class="mark">③</span><span><b>咨询时长：</b>以 5 分钟为一格（－/＋ 每次 5 分钟），默认自动取所选节次时长，也可直接输入任意分钟数（如 38）。</span></div>
+      <div class="it"><span class="mark">④</span><span><b>咨询次数：</b>「第 N 次」可自由选择（－/＋ 或直接输入 1–99），新建时默认取上次次数 + 1。</span></div>
+      <div class="it"><span class="mark">⑤</span><span><b>首次卡补上：</b>「本次辅导作业」「下次辅导计划」以后首次、追踪都能填（原追踪卡才有）。</span></div>
+      <div class="it"><span class="mark">⑥</span><span><b>板块自由组合：</b>每个板块右上角可 ⠿ 拖动排序、↑↓ 微调、✕ 删除；删掉只是这张表不显示，历史记录已填内容仍在、导出不受影响，可在「＋ 添加板块」或「恢复默认板块」里加回。</span></div>
+    </div>
+    <div class="ft"><b>新板块接口（给以后留的口子）：</b>每个板块登记为「编号 / 名称 / 字段列表 / 所属分组」，新增板块只要登记一条就能出现在「＋ 添加板块」里；排序与显隐跟本机数据走（升级不覆盖）。另外第 10 项确认的「危机两张表的板块也可自由删除」，用同一套接口。</div>
+  </div>
+</div>
+</body>
+</html>
