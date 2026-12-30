@@ -7,9 +7,14 @@ contextBridge.exposeInMainWorld('api', {
   pickTheme: function () { return ipcRenderer.invoke('theme:pick'); },
   setTheme: function (payload) { return ipcRenderer.invoke('theme:set', payload); },
   fetchHolidays: function (force) { return ipcRenderer.invoke('holidays:fetch', force); },
-  setPassword: function (pw) { return ipcRenderer.invoke('lock:setPassword', pw); },
+  setPassword: function (p) { return ipcRenderer.invoke('lock:setPassword', p); },
   checkPassword: function (pw) { return ipcRenderer.invoke('lock:check', pw); },
   hasPassword: function () { return ipcRenderer.invoke('lock:hasPassword'); },
+  lockStatus: function () { return ipcRenderer.invoke('lock:status'); },
+  recoveryGenerate: function (p) { return ipcRenderer.invoke('lock:recoveryGenerate', p); },
+  recoveryReset: function (p) { return ipcRenderer.invoke('lock:recoveryReset', p); },
+  notifyUnlocked: function () { ipcRenderer.send('lock:unlocked'); },
+  notifyLock: function () { ipcRenderer.send('lock:locked'); },
   setAutoLaunch: function (enable) { return ipcRenderer.invoke('app:autolaunch', enable); },
   resize: function (h) { ipcRenderer.send('app:resize', h); },
   setCollapsed: function (c) { ipcRenderer.send('app:collapsed', !!c); },
@@ -91,5 +96,7 @@ contextBridge.exposeInMainWorld('api', {
   onUpdate: function (cb) { ipcRenderer.on('update:state', function (e, u) { cb(u); }); },
   onAlert: function (cb) { ipcRenderer.on('ui:alert', function (e, p) { cb(p); }); },
   onLock: function (cb) { ipcRenderer.on('system:lock', function () { cb(); }); },
+  onLockStart: function (cb) { ipcRenderer.on('system:lock-start', function () { cb(); }); },
+  onUnlock: function (cb) { ipcRenderer.on('system:unlock', function () { cb(); }); },
   onOpenSettings: function (cb) { ipcRenderer.on('ui:open-settings', function () { cb(); }); }
 });

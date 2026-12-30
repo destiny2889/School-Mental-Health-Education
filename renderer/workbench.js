@@ -54,7 +54,7 @@
     recView: 'list', ledger: null, ledgerS: null, ledgerBusy: false,
     summaries: null, summariesS: null, summariesBusy: false,
     reportMonth: '', report: null, reportS: null, reportBusy: false,
-    stu: { search: '', grade: '', cls: '', account: '', name: '', gender: '', tag: '', status: '', committee: '', phone: '' },
+    stu: { search: '', grade: '', cls: '', account: '', name: '', gender: '', health: '', phone: '' },
     stuProfile: '', stuProfileSec: '', stuAnalysis: null, stuAnalysisNo: '',
     fbSearch: '', fbForm: null,
     navEdit: false, navOrderDraft: null, navNamesDraft: {},
@@ -72,7 +72,7 @@
     { k: '干预记录', icon: 'shield' }, { k: '家校联动', icon: 'home' }, { k: '教师反馈', icon: 'note' },
     { k: '沙盘游戏', icon: 'more' }, { k: '附件', icon: 'more' }, { k: '心理普查信息', icon: 'chart' }
   ];
-  var focusSearch = null;
+  var focusSearch = null, focusFilter = null;
   var OPT = {
     problems: { academic: '学业困惑', adolescent: '青春期烦恼', emotion: '情绪困惑', interpersonal: '人际交往', adaptation: '适应问题', family: '家庭关系', behavior: '行为习惯', crisis: '危机干预', sleep: '睡眠问题', career: '升学择业', personality: '个性发展', teacherStudent: '师生关系', anxiety: '焦虑倾向', depression: '抑郁倾向', other: '其他' },
     help: { active: '主动求助', teacher: '老师转介', classmate: '同学转介', parent: '家长转介', other: '其他' },
@@ -521,9 +521,7 @@
       if (f.account && String(s.studentNo || '').toLowerCase().indexOf(f.account.toLowerCase()) < 0) return false;
       if (f.name && String(s.name || '').toLowerCase().indexOf(f.name.toLowerCase()) < 0) return false;
       if (f.gender && String(s.gender || '') !== f.gender) return false;
-      if (f.tag && !(Array.isArray(s.tags) && s.tags.indexOf(f.tag) >= 0)) return false;
-      if (f.status && String(s.status || '') !== f.status) return false;
-      if (f.committee && String(s.psychologicalCommittee || '') !== f.committee) return false;
+      if (f.health && String(s.health || '').toLowerCase().indexOf(f.health.toLowerCase()) < 0) return false;
       if (f.phone && String(s.phone || '').toLowerCase().indexOf(f.phone.toLowerCase()) < 0) return false;
       if (kw) {
         var blob = [s.studentNo, s.name, s.grade, s.cls, s.clsShort, s.gradeName, s.gender, s.health, (s.tags || []).join(' ')].join(' ').toLowerCase();
@@ -559,29 +557,26 @@
       '<div class="stat"><div class="sv">' + nRec + '</div><div class="sl">有辅导记录的学生</div></div>' +
       '<div class="stat"><div class="sv">' + nWarn + '</div><div class="sl">预警级别记录</div></div>' +
       '<div class="stat"><div class="sv">' + roster().length + '</div><div class="sl">年级班级班主任对照</div></div></div>';
-    /* 9 项筛选栏，布局与效果图一致；未提供字段保留位置但不编造选项 */
-    var grades = [], classes = [], tags = [], statuses = [], committees = [];
+    var grades = [], classes = [], healths = [];
     all.forEach(function (s) {
       if (s && s.grade && grades.indexOf(s.grade) < 0) grades.push(s.grade);
       if (s && (!f.grade || s.grade === f.grade) && s.clsShort && classes.indexOf(s.clsShort) < 0) classes.push(s.clsShort);
-      if (s && Array.isArray(s.tags)) s.tags.forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); });
-      if (s && s.status && statuses.indexOf(s.status) < 0) statuses.push(s.status);
-      if (s && s.psychologicalCommittee && committees.indexOf(s.psychologicalCommittee) < 0) committees.push(s.psychologicalCommittee);
+      if (s && s.health && healths.indexOf(s.health) < 0) healths.push(s.health);
     });
     grades.sort(); classes.sort(function (a, b) { return (+String(a).replace(/\D/g, '') || 0) - (+String(b).replace(/\D/g, '') || 0); });
+    healths.sort();
     h += '<div class="stu-filters">' +
       '<label>年级<select data-filter="stu-grade">' + selectOpts(grades, f.grade, '全部年级') + '</select></label>' +
       '<label>班级<select data-filter="stu-class">' + selectOpts(classes, f.cls, '选择班级') + '</select></label>' +
       '<label>账号<input data-filter="stu-account" placeholder="学号" value="' + esc(f.account) + '"></label>' +
       '<label>姓名<input data-filter="stu-name" placeholder="姓名" value="' + esc(f.name) + '"></label>' +
       '<label>性别<select data-filter="stu-gender">' + selectOpts(['男', '女'], f.gender, '全部') + '</select></label>' +
-      '<label>标记<select data-filter="stu-tag"' + (tags.length ? '' : ' title="导入模板未提供标记字段"') + '>' + selectOpts(tags, f.tag, tags.length ? '全部' : '数据中未提供') + '</select></label>' +
-      '<label>状态<select data-filter="stu-status"' + (statuses.length ? '' : ' title="导入模板未提供状态字段"') + '>' + selectOpts(statuses, f.status, statuses.length ? '全部' : '数据中未提供') + '</select></label>' +
-      '<label>心理委员<select data-filter="stu-committee"' + (committees.length ? '' : ' title="导入模板未提供心理委员字段"') + '>' + selectOpts(committees, f.committee, committees.length ? '全部' : '数据中未提供') + '</select></label>' +
+      '<label>健康状态<input data-filter="stu-health" list="stu-health-opts" placeholder="搜索或选择" value="' + esc(f.health) + '"></label>' +
+      '<datalist id="stu-health-opts">' + healths.map(function (v) { return '<option value="' + esc(v) + '"></option>'; }).join('') + '</datalist>' +
       '<label>手机号<input data-filter="stu-phone" placeholder="数据中未提供" value="' + esc(f.phone) + '"></label>' +
       '</div>';
-    h += '<div class="toolbar"><div class="search">' + ic('search', 15) + '<input data-search="stu" placeholder="搜索学号、姓名、班级…" value="' + esc(f.search) + '"></div>' +
-      '<div class="chips"><button class="chip' + (!f.account && !f.name && !f.grade && !f.cls && !f.gender && !f.tag && !f.status && !f.committee && !f.phone && !f.search ? ' on' : '') + '" data-act="stu-reset">清空筛选</button></div></div>';
+    h += '<div class="toolbar"><div class="search">' + ic('search', 15) + '<input data-search="stu" placeholder="搜索学号、姓名、班级、健康状态…" value="' + esc(f.search) + '"></div>' +
+      '<div class="chips"><button class="chip' + (!f.account && !f.name && !f.grade && !f.cls && !f.gender && !f.health && !f.phone && !f.search ? ' on' : '') + '" data-act="stu-reset">清空筛选</button></div></div>';
     if (!list.length) {
       return h + '<div class="card"><div class="empty"><b>' + (all.length ? '没有符合条件的学生' : '还没有学生名单') + '</b><p>' +
         (all.length ? '换个筛选条件试试。' : '点右上角「导入学生名单」选择按模板填写的 Excel；也可先「导出空白模板」发给班主任填写。<br>账号即学号，点击学号即可查看该生完整档案。') + '</p>' +
@@ -589,19 +584,18 @@
     }
     h += '<div class="card" style="padding:6px 10px"><div class="ledger-wrap"><table class="apt-table stu-table"><thead><tr>' +
       '<th style="width:110px">账号（学号）</th><th style="width:90px">姓名</th><th style="width:120px">年级班级</th><th style="width:60px">性别</th>' +
-      '<th style="width:120px">标记</th><th style="width:110px">预警级别</th><th style="width:80px">辅导记录</th><th>健康状况</th></tr></thead><tbody>';
+      '<th style="width:110px">预警级别</th><th style="width:80px">辅导记录</th><th>健康状况</th></tr></thead><tbody>';
     list.slice(0, 300).forEach(function (s) {
       var recs = recsOfStudent(s.studentNo);
       var lv = highestLevelOf(recs);
-      var tags = Array.isArray(s.tags) ? s.tags : [];
       h += '<tr><td class="nm nw"><button class="stu-no" data-act="stu-open" data-no="' + esc(s.studentNo) + '">' + esc(s.studentNo || '（无学号）') + '</button></td>' +
         '<td class="nm nw">' + esc(s.name || '') + '</td><td class="nw">' + esc(gradeDisplay(s.grade, s.gradeName || gradeInfoOf(s.grade).gradeName) + (s.clsShort ? ' ' + clsLabel(s.clsShort) : '')) + '</td>' +
-        '<td class="nw">' + esc(s.gender || '') + '</td><td>' + (tags.length ? tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('') : '<span style="color:var(--ink3)">—</span>') + '</td>' +
+        '<td class="nw">' + esc(s.gender || '') + '</td>' +
         '<td class="nw">' + (lv ? lvBadge(lv) : '<span style="color:var(--ink3)">—</span>') + '</td>' +
-        '<td class="num">' + recs.length + '</td><td>' + esc(s.health || '') + '</td></tr>';
+        '<td class="num">' + recs.length + '</td><td>' + esc(s.health || '数据中未提供，无法确认') + '</td></tr>';
     });
     h += '</tbody></table></div>' + (list.length > 300 ? '<div class="wb-tip">仅显示前 300 名，请用筛选缩小范围。</div>' : '') + '</div>';
-    h += '<div class="wb-tip">说明：账号即学号，软件内统一以学号关联辅导记录、危机干预记录、教师反馈、家校共育与普查信息。标记 / 状态 / 心理委员 / 手机号在提供的导入模板中未提供，如需使用可在学生档案的「综合信息」里补充。</div>';
+    h += '<div class="wb-tip">说明：账号即学号，软件内统一以学号关联辅导记录、危机干预记录、教师反馈、家校共育与普查信息。健康状态来自导入模板「健康状况」列，可直接输入关键字搜索找人；手机号在提供的导入模板中未提供，如需使用可在学生档案的「综合信息」里补充。</div>';
     return h;
   }
 
@@ -695,19 +689,45 @@
     }
     h += '<div class="card" style="padding:6px 10px"><div class="ledger-wrap"><table class="apt-table"><thead><tr>' +
       '<th>数字年级</th><th>当前年级（显示）</th><th>班级数</th><th>学生数</th><th>状态</th><th style="width:140px">操作</th></tr></thead><tbody>';
+    var clsDetail = [];
     nos.forEach(function (no) {
       var gi = gradeInfoOf(no), st = String(gi.status || '在校');
-      var clsN = roster().filter(function (r) { return r && String(r.gradeNo || '') === no; }).length;
+      var clsSet = {}, rMap = {};
+      roster().forEach(function (r) {
+        if (r && String(r.gradeNo || '') === no && r.cls) {
+          var k = String(r.cls).trim();
+          if (k) { clsSet[k] = 1; rMap[k] = r; }
+        }
+      });
+      students().forEach(function (s) { if (s && String(s.grade || '') === no && s.clsShort) clsSet[String(s.clsShort).trim()] = 1; });
+      var clsList = Object.keys(clsSet).sort(function (a, b) { return (+String(a).replace(/\D/g, '') || 0) - (+String(b).replace(/\D/g, '') || 0); });
       var stuN = students().filter(function (s) { return s && String(s.grade || '') === no; }).length;
+      clsDetail.push({ no: no, name: gradeDisplay(no, gi.gradeName), list: clsList, rMap: rMap });
       h += '<tr><td class="nw nm">' + esc(no) + '</td>' +
         '<td class="nw nm">' + esc(gradeDisplay(no, gi.gradeName) || '数据中未提供，无法确认') + '</td>' +
-        '<td class="num">' + clsN + '</td><td class="num">' + stuN + '</td>' +
+        '<td class="num">' + clsList.length + '</td><td class="num">' + stuN + '</td>' +
         '<td class="nw"><span class="lv-pill ' + (st === '毕业' ? 'lv-mid' : 'lv-none') + '"><span class="lv-dot"></span>' + esc(st) + '</span></td>' +
         '<td><button class="btn gho sm" data-act="grade-status" data-no="' + esc(no) + '" data-v="' + (st === '毕业' ? '在校' : '毕业') + '">' +
         (st === '毕业' ? '恢复在校' : '标记毕业') + '</button></td></tr>';
     });
     h += '</tbody></table></div></div>';
-    h += '<div class="wb-tip">说明：每年 9 月 1 日首次打开软件会自动弹出年级升级确认（每学年一次），例如 2027 年 9 月 1 日「2026级」由七年级升为八年级，同时询问是否把「2024级」标记为毕业；升级前自动备份数据。也可随时点上方按钮手动检查。</div>';
+    h += '<div class="card" style="padding:10px 14px"><div class="sl" style="margin-bottom:8px">班级明细（合并学生名单与班主任名单）</div>';
+    clsDetail.forEach(function (g) {
+      h += '<div style="margin-bottom:10px"><div class="sd" style="margin-bottom:5px">' + esc(g.name) + '</div>';
+      if (!g.list.length) h += '<div class="sd">班级：数据中未提供，无法确认</div>';
+      else {
+        h += '<div style="display:flex;flex-wrap:wrap;gap:6px">';
+        g.list.forEach(function (c) {
+          var r = g.rMap[c], ht = r ? headTeacherOf(r.gradeNo, r.cls) : '';
+          h += '<span class="lv-pill lv-none" title="' + esc(ht ? ('生效班主任：' + ht) : '班主任：数据中未提供，无法确认') + '">' +
+            esc(clsLabel(c)) + (ht ? ' · ' + esc(ht) : ' · 班主任未提供') + '</span>';
+        });
+        h += '</div>';
+      }
+      h += '</div>';
+    });
+    h += '</div>';
+    h += '<div class="wb-tip">说明：班级数按「学生名单中的班级」与「年级班级班主任名单中的班级」合并统计；从未导入班主任名单时，班主任显示「数据中未提供，无法确认」，可到「教职工信息管理」补充。每年 9 月 1 日首次打开软件会自动弹出年级升级确认（每学年一次），例如 2027 年 9 月 1 日「2026级」由七年级升为八年级，同时询问是否把「2024级」标记为毕业；升级前自动备份数据。也可随时点上方按钮手动检查。</div>';
     return h;
   }
   function gradeUpgradeDraft(proposal) {
@@ -760,11 +780,8 @@
       }).join('') + '</div>';
     }
     if (sec === '综合信息') {
-      var tags = (stu && Array.isArray(stu.tags)) ? stu.tags.join('、') : '';
       return '<div class="prof-grid">' +
-        '<div class="prof-it"><span>标记</span><b>' + esc(tags || '数据中未提供，无法确认') + '</b></div>' +
-        '<div class="prof-it"><span>状态</span><b>' + esc((stu && stu.status) || '数据中未提供，无法确认') + '</b></div>' +
-        '<div class="prof-it"><span>心理委员</span><b>' + esc((stu && stu.psychologicalCommittee) || '数据中未提供，无法确认') + '</b></div>' +
+        '<div class="prof-it"><span>健康状态</span><b>' + esc((stu && stu.health) || '数据中未提供，无法确认') + '</b></div>' +
         '<div class="prof-it"><span>手机号</span><b>' + esc((stu && stu.phone) || '数据中未提供，无法确认') + '</b></div>' +
         '<div class="prof-it"><span>最高预警级别</span><b>' + esc((highestLevelOf(recs) || {}).name || '数据中未提供，无法确认') + '</b></div>' +
         '</div><div class="prof-inline"><input id="wbStuTagInput" placeholder="输入新标记后添加…" maxlength="20"><button class="btn pri sm" data-act="stu-add-tag" data-no="' + esc(no) + '">添加标记</button>' +
@@ -1380,6 +1397,11 @@
       if (el) { try { el.focus(); el.setSelectionRange(focusSearch.pos, focusSearch.pos); } catch (err) {} }
       focusSearch = null;
     }
+    if (focusFilter) {
+      var fel = $('#wbMain [data-filter="' + focusFilter.key + '"]');
+      if (fel) { try { fel.focus(); fel.setSelectionRange(focusFilter.pos, focusFilter.pos); } catch (err) {} }
+      focusFilter = null;
+    }
     if (cur === 'students' && UI.stuProfile) bindProfileScroll();
   }
   function renderAll() {
@@ -1399,6 +1421,14 @@
       if (UI.gradeUpDraft[gno]) UI.gradeUpDraft[gno][gu] = (gu === 'apply' ? el.checked : el.value);
       return;
     }
+    var fk = el && el.getAttribute ? el.getAttribute('data-filter') : null;
+    if (fk && /^stu-(account|name|health|phone)$/.test(fk)) {
+      var kmap = { 'stu-account': 'account', 'stu-name': 'name', 'stu-health': 'health', 'stu-phone': 'phone' };
+      UI.stu[kmap[fk]] = el.value;
+      focusFilter = { key: fk, pos: el.selectionStart == null ? el.value.length : el.selectionStart };
+      renderMain();
+      return;
+    }
     var key = el && el.getAttribute ? el.getAttribute('data-search') : null;
     if (!key) return;
     if (key === 'rec') recSearch = el.value;
@@ -1415,7 +1445,7 @@
     var el = e.target, f = el && el.getAttribute ? el.getAttribute('data-filter') : null;
     if (f) {
       if (f === 'report-month') { UI.reportMonth = el.value; UI.report = null; UI.reportS = null; renderMain(); return; }
-      var map = { 'stu-grade': 'grade', 'stu-class': 'cls', 'stu-account': 'account', 'stu-name': 'name', 'stu-gender': 'gender', 'stu-tag': 'tag', 'stu-status': 'status', 'stu-committee': 'committee', 'stu-phone': 'phone' };
+      var map = { 'stu-grade': 'grade', 'stu-class': 'cls', 'stu-account': 'account', 'stu-name': 'name', 'stu-gender': 'gender', 'stu-health': 'health', 'stu-phone': 'phone' };
       if (f === 'staff-grade') { UI.staffFilter = el.value; renderMain(); return; }
       var gu2 = el.getAttribute && el.getAttribute('data-gu');
       if (gu2 && UI.gradeUpDraft) {
@@ -1716,7 +1746,7 @@
         if (!r || !r.ok) { if (r && !r.canceled) toast(r.msg || '导入失败'); return; }
         var msg = '从「' + r.fileName + '」读到 ' + r.count + ' 名学生';
         if (r.skipped) msg += '（跳过 ' + r.skipped + ' 行空学号或重复学号）';
-        msg += '\n第一栏填写说明：' + (r.noteFound ? ('「' + r.note + '」') : '数据中未提供，无法确认');
+        if (r.noteFound) msg += '\n第一栏填写说明：「' + r.note + '」';
         msg += '\n导入后按学号合并同名学生，确定继续吗？';
         if (!window.confirm(msg)) { api.studentImportCancel(); return; }
         return api.studentImportApply().then(function (a) {
@@ -1742,7 +1772,7 @@
       return;
     }
     if (act === 'stu-reset') {
-      UI.stu = { search: '', grade: '', cls: '', account: '', name: '', gender: '', tag: '', status: '', committee: '', phone: '' };
+      UI.stu = { search: '', grade: '', cls: '', account: '', name: '', gender: '', health: '', phone: '' };
       renderMain(); return;
     }
     if (act === 'stu-open') { UI.stuProfile = no; UI.stuAnalysis = null; UI.stuAnalysisNo = ''; renderMain(); $('#wbMain').scrollTop = 0; return; }
@@ -1940,6 +1970,57 @@
     if (h && h !== cur) { cur = h; renderAll(); }
   });
 
+  /* ---------------- 锁定遮罩（与便签同步，防止绕过锁屏看到学生信息） ---------------- */
+  var wbLocked = false, wbLockShowPw = false, wbLockPlain = false, wbLockPending = false;
+  function renderWbLock() {
+    var el = $('#wbLock'); if (!el) return;
+    if (!wbLocked) { el.className = 'wb-lock hidden'; el.innerHTML = ''; return; }
+    el.className = 'wb-lock';
+    var hasPw = !!(META && META.hasPassword);
+    if (hasPw && wbLockShowPw) {
+      el.innerHTML = '<div class="wblk"><b>已锁定</b><span>输入解锁密码后查看工作台</span>' +
+        '<div class="wblk-row"><input id="wblk-pw" type="' + (wbLockPlain ? 'text' : 'password') + '" placeholder="密码" maxlength="24">' +
+        '<button class="btn gho" data-wbl="show">' + (wbLockPlain ? '隐藏' : '显示') + '</button>' +
+        '<button class="btn pri" data-wbl="unlock">解锁</button></div>' +
+        '<em id="wblk-msg"></em></div>';
+      setTimeout(function () { var i = $('#wblk-pw'); if (i) i.focus(); }, 60);
+    } else {
+      el.innerHTML = '<div class="wblk"><b>已锁定</b><span>' + (hasPw ? '点击输入密码解锁' : '点击任意处解锁') + '</span></div>';
+    }
+  }
+  function wbLock(startPw) { wbLocked = true; wbLockShowPw = startPw !== undefined ? !!startPw : !!(META && META.hasPassword); wbLockPlain = false; renderWbLock(); }
+  function wbUnlock() { wbLocked = false; wbLockShowPw = false; wbLockPlain = false; renderWbLock(); }
+  (function () {
+    var el = $('#wbLock'); if (!el) return;
+    el.addEventListener('click', function (e) {
+      if (!wbLocked) return;
+      var a = e.target.closest ? e.target.closest('[data-wbl]') : null;
+      var act = a ? a.getAttribute('data-wbl') : '';
+      if (act === 'show') {
+        wbLockPlain = !wbLockPlain;
+        var inp = $('#wblk-pw'); if (inp) inp.type = wbLockPlain ? 'text' : 'password';
+        a.textContent = wbLockPlain ? '隐藏' : '显示';
+        return;
+      }
+      if (act === 'unlock' || (!a && !META.hasPassword)) {
+        var pw = $('#wblk-pw') ? $('#wblk-pw').value : '';
+        if (!META.hasPassword) { wbUnlock(); if (api.notifyUnlocked) api.notifyUnlocked(); return; }
+        api.checkPassword(pw).then(function (ok) {
+          if (ok) { wbUnlock(); if (api.notifyUnlocked) api.notifyUnlocked(); }
+          else { var m = $('#wblk-msg'); if (m) m.textContent = '密码不正确'; }
+        });
+        return;
+      }
+      if (!a && wbLockShowPw) return;
+      wbLockShowPw = true; renderWbLock();
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.id === 'wblk-pw') {
+        var b = el.querySelector('[data-wbl="unlock"]'); if (b) b.click();
+      }
+    });
+  })();
+
   /* ---------------- 启动 ---------------- */
   function start() {
     var h = (location.hash || '').replace('#', '');
@@ -1948,6 +2029,7 @@
       if (!s || !s.data) return;
       S = s.data; META = s.meta || {};
       renderAll();
+      if (wbLockPending) wbLock(true);
       if (api.gradeProposal) api.gradeProposal().then(function (p) {
         if (p && p.ok && p.due) { UI.gradeUpgrade = p; UI.gradeUpDraft = gradeUpgradeDraft(p); renderMain(); }
       }).catch(function () {});
@@ -1959,6 +2041,9 @@
       S = s.data; META = s.meta || META;
       renderAll();
     });
+    if (api.onLock) api.onLock(function () { wbLock(); });
+    if (api.onLockStart) api.onLockStart(function () { wbLockPending = true; if (S) wbLock(true); });
+    if (api.onUnlock) api.onUnlock(function () { wbUnlock(); });
     api.onRecordSaved(function (p) {
       if (p) {
         var nm = p.kind === 'home' ? '家校共育记录' : p.kind === 'track' ? '跟进记录' : '辅导记录';

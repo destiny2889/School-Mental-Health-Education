@@ -91,7 +91,7 @@
   var S = null, META = {}, THEME = { id: 'dusk', dark: false, dataUrl: '' };
   var UI = {
     onboard: false, collapsed: false, panel: null, modal: null, form: null,
-    pastOpen: false, locked: false, lockShowPw: false, lastActivity: Date.now(), formDraft: null, unsHot: false, slotSel: null,
+    pastOpen: false, locked: false, lockShowPw: false, lockForgot: false, lockPwPlain: false, pwPlain: false, lockPendingStart: false, lastActivity: Date.now(), formDraft: null, unsHot: false, slotSel: null,
     recSearch: '', recType: 'all', recForm: null, recordsFrom: null
   };
   var lastSentH = 0, sizeRaf = null, lastRenderDay = '';
@@ -840,6 +840,12 @@
     } else if (UI.modal.type === 'confirm') {
       var c = UI.modal;
       root.innerHTML = '<div class="modal center"><h4>' + esc(c.title || '请确认') + '</h4><div class="msub" style="margin-top:6px;white-space:pre-line">' + esc(c.text || '') + '</div><div class="mbtns" style="margin-top:14px"><button class="btn ' + (c.danger ? 'danger' : 'pri') + '" data-act="confirm-ok">' + esc(c.okText || '确定') + '</button><button class="btn gho" data-act="confirm-cancel">取消</button></div></div>';
+    } else if (UI.modal.type === 'recovery') {
+      var rc = UI.modal;
+      root.innerHTML = '<div class="modal center"><h4>' + esc(rc.title || '应急恢复码（只显示这一次）') + '</h4>' +
+        '<div class="msub" style="margin-top:6px">请抄写并保存在便签之外（如纸质备忘）。本机只保存哈希，无法再次查看；重新生成后旧码立即失效。</div>' +
+        '<div style="font:700 20px/1.4 Consolas,monospace;letter-spacing:2px;padding:12px;margin:12px 0;background:#F5ECE0;border-radius:12px;color:#2E2722">' + esc(rc.code || '') + '</div>' +
+        '<div class="mbtns"><button class="btn pri" data-act="recovery-ok">我已抄好</button></div></div>';
     }
   }
   function openModal(m) { UI.modal = m; renderOverlay(); syncWindowSize(); }
@@ -1142,11 +1148,16 @@
     htm += '<button class="tadd" data-act="lv-add">' + ic('plus', 12, 2.2) + ' 添加级别</button>';
 
     /* 9 离开锁定 */
+    var lockOff = lock.enabled === false;
     htm += '<div class="sec-t">离开锁定与隐私</div>';
-    htm += '<div class="toggle-row" data-act="lock-toggle"><button class="sw' + (lock.enabled !== false ? ' on' : '') + '"></button><div class="tt"><div class="sl">离开一会儿自动模糊内容</div><div class="sd">锁屏或睡眠时立即锁定；解锁前看不到学生姓名</div></div></div>';
-    htm += '<div class="setrow"><div class="grow1"><div class="sl">自动锁定时间（分钟）</div><div class="sd">连续无操作达到该时间后模糊并锁定</div></div><input type="number" id="lock-min" class="inp" style="width:72px;text-align:center;flex:none" min="1" max="120" value="' + esc(lock.autoLockMin || 5) + '"></div>';
-    htm += '<div class="setrow"><div class="grow1"><div class="sl">解锁密码</div><div class="sd">' + (META.hasPassword ? '已设置密码；可在锁定时输入密码解锁。' : '未设置密码（点击即可解锁）；可选设置密码，更稳妥。') + '</div></div>' +
-      (META.hasPassword ? '<button class="btn sm gho" data-act="pw-clear">清除密码</button>' : '<div style="display:flex;gap:5px"><input type="password" id="pw-new" class="inp" style="width:92px;height:28px" placeholder="新密码" maxlength="24"><button class="btn sm pri" data-act="pw-set">设置</button></div>') + '</div>';
+    htm += '<div class="toggle-row" data-act="lock-toggle"><button class="sw' + (lockOff ? '' : ' on') + '"></button><div class="tt"><div class="sl">自动锁定（离开一会儿模糊内容）</div><div class="sd">打开后，连续无操作达到下方分钟数，或锁屏 / 睡眠时立即锁定；解锁前看不到学生姓名</div></div></div>';
+    htm += '<div class="setrow"' + (lockOff ? ' style="opacity:.55"' : '') + '><div class="grow1"><div class="sl">自动锁定时间（分钟）</div><div class="sd">' + (lockOff ? '自动锁定已关闭，打开上方开关后生效' : '连续无操作达到该时间后模糊并锁定') + '</div></div><input type="number" id="lock-min" class="inp" style="width:72px;text-align:center;flex:none" min="1" max="120" value="' + esc(lock.autoLockMin || 5) + '"></div>';
+    htm += '<div class="toggle-row" data-act="lock-start-toggle"><button class="sw' + (lock.lockOnStart ? ' on' : '') + '"></button><div class="tt"><div class="sl">启动软件时要求输入密码</div><div class="sd">配合「开机自动启动」，开机后必须输入密码才能看到便签内容；需先设置解锁密码</div></div></div>';
+    htm += '<div class="setrow"><div class="grow1"><div class="sl">解锁密码</div><div class="sd">' + (META.hasPassword ? '已设置密码；锁定时可输入密码解锁，也可点「显示」用明码核对。' : '未设置密码（点击即可解锁）；建议设置密码，更稳妥。') + '</div></div>' +
+      (META.hasPassword ? '<button class="btn sm gho" data-act="pw-clear">清除密码</button>' : '<div style="display:flex;gap:5px;align-items:center"><input type="' + (UI.pwPlain ? 'text' : 'password') + '" id="pw-new" class="inp" style="width:92px;height:28px" placeholder="新密码" maxlength="24"><button class="btn sm gho" data-act="pw-show" title="显示或隐藏密码">' + (UI.pwPlain ? '隐藏' : '显示') + '</button><button class="btn sm pri" data-act="pw-set">设置</button></div>') + '</div>';
+    htm += '<div class="setrow"><div class="grow1"><div class="sl">忘记密码 · 应急恢复码</div><div class="sd">' + (META.hasRecovery ? '已生成 1 组一次性恢复码（仅显示一次，本机只保存哈希）。忘记密码时在锁定界面点「忘记密码」重设；重新生成后旧码立即失效。' : '尚未生成恢复码；设置解锁密码时会自动生成 1 组，请抄写保存在便签之外。') + '</div></div>' +
+      (META.hasPassword ? '<input type="' + (UI.pwPlain ? 'text' : 'password') + '" id="reg-curpw" class="inp" style="width:92px;height:28px" placeholder="当前密码" maxlength="24">' : '') +
+      '<button class="btn sm gho" data-act="recovery-gen">' + (META.hasRecovery ? '重新生成' : '生成恢复码') + '</button></div>';
 
     /* 9.5 外部预约接入（微信转发 / 小程序 / 快捷指令） */
     var apiCfg = st.api || {}, am = META.api || {};
@@ -1318,23 +1329,51 @@
     var el = $('#lockover');
     if (!UI.locked) { el.className = 'lockover hidden'; el.innerHTML = ''; el.removeAttribute('data-act'); return; }
     el.className = 'lockover locked';
-    var min = (S.settings.lock && S.settings.lock.autoLockMin) || 5;
-    if (META.hasPassword && UI.lockShowPw) {
+    var lk = S.settings.lock || {}, min = lk.autoLockMin || 5;
+    var tip = lk.lockOnStart ? '启动需要密码解锁' : ('连续 ' + min + ' 分钟无操作自动锁定');
+    if (UI.lockForgot) {
       el.removeAttribute('data-act');
-      el.innerHTML = '<div class="locklay"><span class="lockc">' + ic('lock', 20) + '</span><b>已锁定</b><span>输入密码解锁</span><div class="lockpw"><input id="lock-pw" class="inp" type="password" placeholder="密码" maxlength="24"><button class="btn sm pri" data-act="lock-unlock">解锁</button></div><em>连续 ' + min + ' 分钟无操作自动锁定</em></div>';
+      el.innerHTML = '<div class="locklay"><span class="lockc">' + ic('lock', 20) + '</span><b>用应急恢复码重设密码</b>' +
+        '<span>输入之前抄写的 12 位恢复码与新密码</span>' +
+        '<div class="lockpw" style="width:220px"><input id="lock-code" class="inp" type="text" placeholder="恢复码 XXXX-XXXX-XXXX" maxlength="14" style="text-transform:uppercase"></div>' +
+        '<div class="lockpw" style="width:220px"><input id="lock-newpw" class="inp" type="' + (UI.lockPwPlain ? 'text' : 'password') + '" placeholder="新密码" maxlength="24"><button class="btn sm gho" data-act="lock-pw-show">' + (UI.lockPwPlain ? '隐藏' : '显示') + '</button></div>' +
+        '<div class="lockpw" style="width:220px"><button class="btn sm pri" data-act="lock-recovery-reset">重设并解锁</button><button class="btn sm gho" data-act="lock-forgot-cancel">返回</button></div>' +
+        '<em id="lock-forgot-msg"></em></div>';
+      setTimeout(function () { var i = $('#lock-code'); if (i) i.focus(); }, 60);
+    } else if (META.hasPassword && UI.lockShowPw) {
+      el.removeAttribute('data-act');
+      el.innerHTML = '<div class="locklay"><span class="lockc">' + ic('lock', 20) + '</span><b>已锁定</b><span>输入密码解锁</span>' +
+        '<div class="lockpw" style="width:220px"><input id="lock-pw" class="inp" type="' + (UI.lockPwPlain ? 'text' : 'password') + '" placeholder="密码" maxlength="24"><button class="btn sm gho" data-act="lock-pw-show" title="显示或隐藏密码">' + (UI.lockPwPlain ? '隐藏' : '显示') + '</button><button class="btn sm pri" data-act="lock-unlock">解锁</button></div>' +
+        (META.hasRecovery ? '<button class="linkbtn" data-act="lock-forgot" style="font-size:10.5px">忘记密码？用应急恢复码重设</button>' : '') +
+        '<em>' + tip + '</em></div>';
       setTimeout(function () { var i = $('#lock-pw'); if (i) i.focus(); }, 60);
     } else {
       el.setAttribute('data-act', 'lock-click');
-      el.innerHTML = '<div class="locklay"><span class="lockc">' + ic('lock', 20) + '</span><b>已锁定</b><span>' + (META.hasPassword ? '点击输入密码解锁' : '点击任意处解锁') + '</span><em>连续 ' + min + ' 分钟无操作自动锁定</em></div>';
+      el.innerHTML = '<div class="locklay"><span class="lockc">' + ic('lock', 20) + '</span><b>已锁定</b><span>' + (META.hasPassword ? '点击输入密码解锁' : '点击任意处解锁') + '</span><em>' + tip + '</em></div>';
     }
   }
   function lockNow() {
     if (!S.settings.onboarded) return;
-    UI.locked = true; UI.lockShowPw = false;
+    UI.locked = true; UI.lockShowPw = !!META.hasPassword; UI.lockForgot = false; UI.lockPwPlain = false;
     if (UI.modal && UI.modal.type === 'done') { UI.modal = null; renderOverlay(); }
     renderLock();
+    if (api.notifyLock) api.notifyLock();
   }
-  function unlockNow() { UI.locked = false; UI.lockShowPw = false; UI.lastActivity = Date.now(); renderLock(); }
+  function unlockNow() {
+    UI.locked = false; UI.lockShowPw = false; UI.lockForgot = false; UI.lockPwPlain = false;
+    UI.lastActivity = Date.now(); renderLock();
+    if (api.notifyUnlocked) api.notifyUnlocked();
+  }
+  function applyStartLock() {
+    UI.lockPendingStart = false;
+    if (!S || !S.settings.onboarded) return;
+    UI.locked = true; UI.lockShowPw = true; UI.lockForgot = false; UI.lockPwPlain = false;
+    renderLock();
+  }
+  function showRecoveryOnce(code, title) {
+    UI.modal = { type: 'recovery', code: code, title: title || '应急恢复码（只显示这一次）' };
+    renderOverlay(); syncWindowSize();
+  }
 
   /* ============================================================ 尺寸与总渲染 */
   function syncWindowSize() {
@@ -1873,10 +1912,10 @@
       }
       case 'upd-example': {
         api.copyText(JSON.stringify({
-          version: '2.0.0',
+          version: '2.1.0',
           pubDate: '2026-12-25',
           notes: '1. 更新说明第一条\n2. 更新说明第二条',
-          url: 'https://你的域名或仓库/PsychConsultNote-Setup-2.0.0.exe',
+          url: 'https://你的域名或仓库/PsychConsultNote-Setup-2.1.0.exe',
           pageUrl: 'https://你的发布页',
           sha256: '安装包文件的 SHA256（64 位十六进制，可用 certutil -hashfile 安装包.exe SHA256 计算）'
         }, null, 2));
@@ -1999,6 +2038,38 @@
         api.checkPassword(pw).then(function (ok) { if (ok) unlockNow(); else { toast('密码不正确'); if (pwEl) { pwEl.select(); pwEl.focus(); } } });
         break;
       }
+      case 'lock-pw-show':
+      case 'pw-show': {
+        var isLock = act === 'lock-pw-show';
+        if (isLock) UI.lockPwPlain = !UI.lockPwPlain; else UI.pwPlain = !UI.pwPlain;
+        var plain = isLock ? UI.lockPwPlain : UI.pwPlain;
+        var targets = isLock ? [$(UI.lockForgot ? '#lock-newpw' : '#lock-pw')] : [$('#pw-new'), $('#reg-curpw')];
+        targets.forEach(function (t) { if (t) t.type = plain ? 'text' : 'password'; });
+        if (targets[0]) targets[0].focus();
+        el.textContent = plain ? '隐藏' : '显示';
+        break;
+      }
+      case 'lock-forgot': UI.lockForgot = true; UI.lockPwPlain = false; renderLock(); break;
+      case 'lock-forgot-cancel': UI.lockForgot = false; UI.lockPwPlain = false; renderLock(); break;
+      case 'lock-recovery-reset': {
+        var codeEl = $('#lock-code'), npEl = $('#lock-newpw');
+        var code = codeEl ? codeEl.value.trim() : '', np = npEl ? npEl.value : '';
+        if (!code || !np) { toast('请填写恢复码和新密码'); break; }
+        api.recoveryReset({ code: code, newPassword: np }).then(function (r) {
+          if (r && r.ok) {
+            META.hasPassword = true; META.hasRecovery = true;
+            unlockNow();
+            showRecoveryOnce(r.recoveryCode, '密码已重设 · 新恢复码（只显示这一次）');
+            toast('密码已重设，旧恢复码已作废');
+          } else {
+            var m = (r && r.msg) || '恢复失败';
+            var msgEl = $('#lock-forgot-msg'); if (msgEl) msgEl.textContent = m;
+            toast(m);
+          }
+        }).catch(function () { toast('恢复失败'); });
+        break;
+      }
+      case 'recovery-ok': closeModal(); break;
 
       /* 设置：值班日 */
       case 'duty-day': {
@@ -2179,16 +2250,45 @@
         S.settings.lock = S.settings.lock || {};
         S.settings.lock.enabled = S.settings.lock.enabled === false ? true : false;
         persist({ settings: { lock: S.settings.lock } });
-        renderSettings(); break;
+        renderSettings();
+        if (S.settings.lock.enabled !== false && !META.hasPassword) toast('自动锁定已开启；建议再设置一个解锁密码');
+        break;
+      }
+      case 'lock-start-toggle': {
+        S.settings.lock = S.settings.lock || {};
+        if (!S.settings.lock.lockOnStart && !META.hasPassword) { toast('请先设置解锁密码，再开启启动锁定'); break; }
+        S.settings.lock.lockOnStart = !S.settings.lock.lockOnStart;
+        persist({ settings: { lock: S.settings.lock } });
+        renderSettings();
+        toast(S.settings.lock.lockOnStart ? (META.autoLaunch ? '已开启：开机后需输入密码解锁' : '已开启；再打开「开机自动启动」即可开机后输密码使用') : '已关闭启动锁定');
+        break;
       }
       case 'pw-set': {
         var np = $('#pw-new') ? $('#pw-new').value : '';
         if (!np) { toast('请先输入新密码'); break; }
-        api.setPassword(np).then(function () { META.hasPassword = true; renderSettings(); toast('已设置解锁密码'); });
+        api.setPassword({ password: np, generateRecovery: true }).then(function (r) {
+          META.hasPassword = true; META.hasRecovery = true; UI.pwPlain = false;
+          renderSettings();
+          toast('已设置解锁密码');
+          if (r && r.recoveryCode) showRecoveryOnce(r.recoveryCode);
+        });
         break;
       }
       case 'pw-clear': {
-        api.setPassword('').then(function () { META.hasPassword = false; renderSettings(); toast('已清除密码，点击即可解锁'); });
+        api.setPassword('').then(function () { META.hasPassword = false; META.hasRecovery = false; renderSettings(); toast('已清除密码，点击即可解锁'); });
+        break;
+      }
+      case 'recovery-gen': {
+        var cur = $('#reg-curpw') ? $('#reg-curpw').value : '';
+        if (META.hasPassword && !cur) { toast('请先输入当前密码'); break; }
+        api.recoveryGenerate({ password: cur }).then(function (r) {
+          if (r && r.ok) {
+            META.hasRecovery = true; UI.pwPlain = false;
+            var regEl = $('#reg-curpw'); if (regEl) regEl.value = '';
+            showRecoveryOnce(r.recoveryCode, '新应急恢复码（旧码已失效）');
+            toast('已重新生成恢复码，旧码已作废');
+          } else toast((r && r.msg) || '生成失败');
+        }).catch(function () { toast('生成失败'); });
         break;
       }
       case 'pintop': {
@@ -2392,6 +2492,7 @@
     }
     if (e.key === 'Enter') {
       if (UI.locked && UI.lockShowPw && e.target && e.target.id === 'lock-pw') { var btn = $('[data-act="lock-unlock"]'); if (btn) btn.click(); }
+      if (UI.locked && UI.lockForgot && e.target && (e.target.id === 'lock-code' || e.target.id === 'lock-newpw')) { var rbtn = $('[data-act="lock-recovery-reset"]'); if (rbtn) rbtn.click(); }
       if (e.target && e.target.id === 'sig-name') { var sb = $('[data-act="sig-save"]'); if (sb) sb.click(); }
       if (e.target && e.target.id === 'fb-email') { var fbb = $('[data-act="fb-save"]'); if (fbb) fbb.click(); }
     }
@@ -2429,6 +2530,7 @@
     api.getState().then(function (res) {
       S = res.data; META = res.meta || {}; THEME = res.theme || { id: 'dusk', dark: false, dataUrl: '' };
       renderAll();
+      if (UI.lockPendingStart) applyStartLock();
       // 字体与背景加载完成后再校准一次高度
       setTimeout(function () { if (!UI.panel && !UI.modal && !UI.onboard) syncWindowSize(); }, 500);
       setTimeout(function () { if (!UI.panel && !UI.modal && !UI.onboard) syncWindowSize(); }, 1600);
@@ -2460,6 +2562,8 @@
       setTimeout(function () { note.classList.remove('alerting'); }, 5000);
     });
     api.onLock(function () { lockNow(); });
+    if (api.onLockStart) api.onLockStart(function () { UI.lockPendingStart = true; if (S) applyStartLock(); });
+    if (api.onUnlock) api.onUnlock(function () { if (UI.locked) unlockNow(); });
     api.onOpenSettings(function () { UI.panel = 'settings'; UI.collapsed = false; renderAll(); });
     if (api.onUpdate) api.onUpdate(function (u) {
       META.update = u || {};

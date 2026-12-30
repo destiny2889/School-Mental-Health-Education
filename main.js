@@ -131,7 +131,7 @@ function defaultStore() {
         { id: 'high', name: '特别预警', color: '#D2463A' }
       ],
       theme: { id: 'dusk', mode: 'auto', customPath: null },
-      lock: { enabled: true, autoLockMin: 5, passwordHash: '' },
+      lock: { enabled: true, autoLockMin: 5, passwordHash: '', lockOnStart: false, recoveryHash: '', recoveryAt: 0, recoveryFails: 0, recoveryBlockUntil: 0 },
       city: { province: '广东省', city: '清远市' },
       holidays: { allow: null, updatedAt: '', years: {}, sources: {} },
       calendar: {
@@ -487,7 +487,8 @@ function metaInfo() {
     if (app.isPackaged) autoLaunch = app.getLoginItemSettings().openAtLogin;
     else autoLaunch = app.getLoginItemSettings({ path: process.execPath, args: [app.getAppPath()] }).openAtLogin;
   } catch (e) {}
-  return { version: app.getVersion(), autoLaunch: autoLaunch, dataPath: dataFile, isPackaged: app.isPackaged, hasPassword: !!(store.settings.lock && store.settings.lock.passwordHash), api: apiMeta(), inboxPath: inboxDir(), fingerprint: appFingerprint(), uninstaller: uninstallerPath(), update: updateSnapshot(), templates: TEMPLATES };
+  var lk = store.settings.lock || {};
+  return { version: app.getVersion(), autoLaunch: autoLaunch, dataPath: dataFile, isPackaged: app.isPackaged, hasPassword: !!lk.passwordHash, hasRecovery: !!lk.recoveryHash, lockOnStart: !!lk.lockOnStart, autoLockEnabled: lk.enabled !== false, autoLockMin: lk.autoLockMin || 5, api: apiMeta(), inboxPath: inboxDir(), fingerprint: appFingerprint(), uninstaller: uninstallerPath(), update: updateSnapshot(), templates: TEMPLATES };
 }
 function publicState(withTheme) {
   var out = { data: store, meta: metaInfo() };
@@ -500,6 +501,10 @@ function broadcast(extra) {
   if (workbenchWin && !workbenchWin.isDestroyed()) {
     try { workbenchWin.webContents.send('state:update', payload); } catch (e) {}
   }
+}
+function broadcastLock(channel) {
+  if (win && !win.isDestroyed()) { try { win.webContents.send(channel); } catch (e) {} }
+  if (workbenchWin && !workbenchWin.isDestroyed()) { try { workbenchWin.webContents.send(channel); } catch (e) {} }
 }
 
 /* ------------------------------------------------------------------ 窗口 */
@@ -560,6 +565,10 @@ function createWindow() {
   });
   applyPinTop();
   try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (e) {}
+  win.webContents.on('did-finish-load', function () {
+    var lk = store.settings.lock || {};
+    if (lk.lockOnStart && lk.passwordHash) broadcastLock('system:lock-start');
+  });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', function () { if (pinTopEnabled()) win.showInactive(); else win.show(); });
   var saveTimer = null;
@@ -1477,6 +1486,20 @@ function checkPw(pw, stored) {
     var h = crypto.scryptSync(String(pw), p[0], 32).toString('hex');
     return crypto.timingSafeEqual(Buffer.from(h, 'hex'), Buffer.from(p[1], 'hex'));
   } catch (e) { return false; }
+}
+/* 一次性应急恢复码：12 位易读字符，分组 XXXX-XXXX-XXXX，仅哈希存本机 */
+function genRecoveryCode() {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '', bytes = crypto.randomBytes(12);
+  for (var i = 0; i < 12; i++) out += chars[bytes[i] % chars.length];
+  return out.slice(0, 4) + '-' + out.slice(4, 8) + '-' + out.slice(8, 12);
+}
+function newRecoveryHash() {
+  var code = genRecoveryCode();
+  store.settings.lock.recoveryHash = hashPw(code);
+  store.settings.lock.recoveryAt = Date.now();
+  store.settings.lock.recoveryFails = 0;
+  store.settings.lock.recoveryBlockUntil = 0;
+  return code;
 }
 
 /* ------------------------------------------------------------------ IPC */
@@ -2966,9 +2989,10 @@ function rosterImportParseFile(file) {
   }
   return { ok: true, fileName: path.basename(file), rows: out, count: out.length, skipped: skipped, cols: ROSTER_COLS };
 }
+var DEFAULT_STU_NOTE = '填写说明：账号即学号；第 1 行是本说明，第 2 行是表头，从第 3 行起逐行填写学生信息；导入时按学号合并同名学生。';
 function buildStudentTplXlsx() {
   var rows = [];
-  rows.push([{ v: (store && store.studentImportNote) ? store.studentImportNote : '', s: 4 }]);
+  rows.push([{ v: (store && store.studentImportNote) ? store.studentImportNote : DEFAULT_STU_NOTE, s: 4 }]);
   rows.push(STUDENT_COLS.map(function (c, i) { return { v: c, s: i < 4 ? 2 : 3 }; }));
   rows.push([]);
   return xlsxPackOne('学生信息导入', xlsxSheet(rows, [12, 10, 10, 9, 6, 12, 20, 10, 10, 10, 8, 8, 12, 28, 16, 16], 'A2:P3', true));
@@ -3620,16 +3644,70 @@ function registerIpc() {
   ipcMain.handle('inbox:open', function () { try { ensureInbox(); require('electron').shell.openPath(inboxDir()); return { ok: true, path: inboxDir() }; } catch (e) { return { ok: false }; } });
   ipcMain.handle('inbox:scan', function () { scanInbox(); return { ok: true }; });
 
-  ipcMain.handle('lock:setPassword', function (e, pw) {
-    if (!pw) store.settings.lock.passwordHash = '';
-    else store.settings.lock.passwordHash = hashPw(pw);
+  ipcMain.handle('lock:setPassword', function (e, payload) {
+    var lk = store.settings.lock;
+    var pw = typeof payload === 'string' ? payload : String((payload && payload.password) || '');
+    var wantRecovery = typeof payload === 'string' ? (!pw && false) || (!!pw && !lk.recoveryHash) : (payload && payload.generateRecovery !== false);
+    if (!pw) {
+      lk.passwordHash = '';
+      lk.recoveryHash = '';
+      lk.recoveryAt = 0;
+      lk.recoveryFails = 0;
+      lk.recoveryBlockUntil = 0;
+      saveStore(); broadcast();
+      return { ok: true };
+    }
+    lk.passwordHash = hashPw(pw);
+    var code = (wantRecovery || !lk.recoveryHash) ? newRecoveryHash() : '';
+    lk.recoveryFails = 0;
+    lk.recoveryBlockUntil = 0;
     saveStore(); broadcast();
-    return { ok: true };
+    return { ok: true, recoveryCode: code };
   });
   ipcMain.handle('lock:check', function (e, pw) {
     return checkPw(pw, store.settings.lock.passwordHash);
   });
   ipcMain.handle('lock:hasPassword', function () { return !!store.settings.lock.passwordHash; });
+  ipcMain.on('lock:unlocked', function () { broadcastLock('system:unlock'); });
+  ipcMain.on('lock:locked', function () {
+    if (workbenchWin && !workbenchWin.isDestroyed()) { try { workbenchWin.webContents.send('system:lock'); } catch (e) {} }
+  });
+  ipcMain.handle('lock:status', function () {
+    var lk = store.settings.lock || {};
+    return { ok: true, hasPassword: !!lk.passwordHash, hasRecovery: !!lk.recoveryHash, lockOnStart: !!lk.lockOnStart, enabled: lk.enabled !== false, autoLockMin: lk.autoLockMin || 5 };
+  });
+  /* 重新生成一次性恢复码（设置页操作，需验证当前密码） */
+  ipcMain.handle('lock:recoveryGenerate', function (e, payload) {
+    var lk = store.settings.lock || (store.settings.lock = {});
+    if (lk.passwordHash && !checkPw(String((payload && payload.password) || ''), lk.passwordHash)) {
+      return { ok: false, msg: '当前密码不正确，无法重新生成恢复码' };
+    }
+    var code = newRecoveryHash();
+    saveStore(); broadcast();
+    return { ok: true, recoveryCode: code };
+  });
+  /* 忘记密码：用一次性恢复码重置密码，同时作废旧码并生成新码 */
+  ipcMain.handle('lock:recoveryReset', function (e, payload) {
+    var lk = store.settings.lock || (store.settings.lock = {});
+    if (!lk.recoveryHash) return { ok: false, msg: '尚未生成恢复码；请先设置解锁密码，或找管理员重新初始化' };
+    if (Date.now() < (lk.recoveryBlockUntil || 0)) {
+      return { ok: false, msg: '恢复码输错次数过多，请稍后再试（' + Math.ceil(((lk.recoveryBlockUntil || 0) - Date.now()) / 1000) + ' 秒）' };
+    }
+    var code = String((payload && payload.code) || '').trim().toUpperCase();
+    var np = String((payload && payload.newPassword) || '');
+    if (!checkPw(code, lk.recoveryHash)) {
+      lk.recoveryFails = (lk.recoveryFails || 0) + 1;
+      if (lk.recoveryFails >= 5) { lk.recoveryBlockUntil = Date.now() + 60000; lk.recoveryFails = 0; }
+      saveStore();
+      return { ok: false, msg: '恢复码不正确' };
+    }
+    if (!np) return { ok: false, msg: '请输入新的解锁密码' };
+    lk.passwordHash = hashPw(np);
+    var newCode = newRecoveryHash();
+    lk.enabled = lk.enabled !== false;
+    saveStore(); broadcast();
+    return { ok: true, recoveryCode: newCode };
+  });
 
   /* 数据导出 / 导入（换电脑迁移） */
   ipcMain.handle('data:export', async function () {
@@ -3791,7 +3869,7 @@ function registerIpc() {
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
   });
   ipcMain.handle('student:importPick', async function (e, explicitPath) {
-    var p = (process.env.PCN_TEST_IMPORT_FILE && explicitPath) ? { ok: true, path: String(explicitPath) } : await pickImportFile('选择学生信息导入 Excel', 'xlsx');
+    var p = (explicitPath && String(explicitPath).trim()) ? { ok: true, path: String(explicitPath).trim() } : await pickImportFile('选择学生信息导入 Excel', 'xlsx');
     if (!p.ok) return p;
     var parsed = studentImportParseFile(p.path);
     if (parsed.ok) importStuCache = parsed;
@@ -3838,7 +3916,7 @@ function registerIpc() {
     } catch (err) { return { ok: false, msg: String(err && err.message || err || '导出失败') }; }
   });
   ipcMain.handle('roster:importPick', async function (e, explicitPath) {
-    var p = (process.env.PCN_TEST_IMPORT_FILE && explicitPath) ? { ok: true, path: String(explicitPath) } : await pickImportFile('选择年级+班级+班主任名单 Excel', 'xlsx');
+    var p = (explicitPath && String(explicitPath).trim()) ? { ok: true, path: String(explicitPath).trim() } : await pickImportFile('选择年级+班级+班主任名单 Excel', 'xlsx');
     if (!p.ok) return p;
     var parsed = rosterImportParseFile(p.path);
     if (parsed.ok) importRosterCache = parsed;
@@ -4321,8 +4399,8 @@ if (!app.requestSingleInstanceLock()) {
     startApiServer();
     startInboxWatcher();
     try {
-      powerMonitor.on('lock-screen', function () { if (win) win.webContents.send('system:lock'); });
-      powerMonitor.on('suspend', function () { if (win) win.webContents.send('system:lock'); });
+      powerMonitor.on('lock-screen', function () { broadcastLock('system:lock'); });
+      powerMonitor.on('suspend', function () { broadcastLock('system:lock'); });
     } catch (e) {}
     // 启动时：允许联网且还没有今年数据 → 自动获取一次
     (async function () {
